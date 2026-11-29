@@ -143,8 +143,13 @@ export function ParticleConvergenceTunnel({
     window.addEventListener("pointerleave", handlePointerLeave);
 
     let lastTime = performance.now();
+    let isVisible = true;
 
     const render = (now: number) => {
+      if (!isVisible) {
+        animationFrameId = 0;
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
@@ -334,8 +339,26 @@ export function ParticleConvergenceTunnel({
 
     animationFrameId = window.requestAnimationFrame(render);
 
+    // Pause 60fps canvas loop when Hero section is scrolled completely out of viewport
+    const intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        isVisible = entry.isIntersecting;
+        if (isVisible && animationFrameId === 0) {
+          lastTime = performance.now();
+          animationFrameId = window.requestAnimationFrame(render);
+        }
+      },
+      { threshold: 0 }
+    );
+    intersectionObserver.observe(canvas);
+
     return () => {
-      window.cancelAnimationFrame(animationFrameId);
+      if (animationFrameId !== 0) {
+        window.cancelAnimationFrame(animationFrameId);
+      }
+      intersectionObserver.disconnect();
       resizeObserver.disconnect();
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerleave", handlePointerLeave);

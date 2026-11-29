@@ -1,3 +1,4 @@
+import "server-only";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import {
   DATASET_MODULES,
@@ -8,8 +9,8 @@ import {
 } from "./datasetTypes";
 
 export function getSupabaseAdmin(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
   if (
     !url ||
@@ -41,6 +42,7 @@ export async function fetchModuleCounts(
   if (!supabase) {
     return {
       configured: false,
+      healthy: false,
       counts: emptyCounts,
       targets: MODULE_TARGETS,
       totalCount: 0,
@@ -48,6 +50,7 @@ export async function fetchModuleCounts(
     };
   }
 
+  let hadError = false;
   const results = await Promise.all(
     DATASET_MODULES.map(async (mod) => {
       const { count, error } = await supabase
@@ -55,6 +58,10 @@ export async function fetchModuleCounts(
         .select("id", { count: "exact", head: true })
         .eq("module", mod);
 
+      if (error) {
+        hadError = true;
+        console.error(`[supabaseAdmin] count error for ${mod}:`, error.message);
+      }
       return { mod, count: error ? 0 : count ?? 0 };
     })
   );
@@ -67,6 +74,7 @@ export async function fetchModuleCounts(
 
   return {
     configured: true,
+    healthy: !hadError,
     counts: emptyCounts,
     targets: MODULE_TARGETS,
     totalCount,

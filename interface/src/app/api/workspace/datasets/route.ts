@@ -1,12 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyWorkspaceSession } from "@/lib/workspaceAuth";
+import { verifySameOrigin, verifyWorkspaceSession } from "@/lib/workspaceAuth";
 import { fetchModuleCounts, getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import {
+  DatasetRow,
   isValidDatasetModule,
   isValidDatasetStatus,
+  isValidUuid,
+  MAX_INPUT_TEXT_LENGTH,
+  MAX_REASONING_TEXT_LENGTH,
+  MAX_TARGET_OUTPUT_LENGTH,
 } from "@/lib/datasetTypes";
 
 export const dynamic = "force-dynamic";
+
+const EXPORT_PAGE_SIZE = 1000;
+const EXPORT_MAX_ROWS = 5000;
+
+function unconfiguredWarning(): string {
+  return process.env.NODE_ENV === "production"
+    ? "Database connection is not configured on the server."
+    : "Supabase credentials not configured. Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in interface/.env.local.";
+}
 
 export async function GET(req: NextRequest) {
   if (!(await verifyWorkspaceSession())) {
@@ -20,23 +34,66 @@ export async function GET(req: NextRequest) {
       configured: false,
       items: [],
       stats,
-      warning:
-        "Supabase credentials not configured. Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in interface/.env.local.",
+      warning: unconfiguredWarning(),
     });
   }
 
   const { searchParams } = new URL(req.url);
   const modFilter = searchParams.get("module");
+  const statusFilter = searchParams.get("status");
   const isExport = searchParams.get("export") === "1";
-  const limit = isExport
-    ? 5000
-    : Math.min(200, Math.max(1, Number(searchParams.get("limit") ?? 50)));
+
+  const parsedLimit = Number(searchParams.get("limit") ?? 50);
+  const safeLimit = Number.isFinite(parsedLimit)
+    ? Math.min(200, Math.max(1, Math.floor(parsedLimit)))
+    : 50;
+
+  if (isExport) {
+    // Paginate cleanly in 1,000-row windows so Supabase PostgREST max-rows never silently truncates exports!
+    const allRows: DatasetRow[] = [];
+    for (
+      let offset = 0;
+      offset < EXPORT_MAX_ROWS;
+      offset += EXPORT_PAGE_SIZE
+    ) {
+      let pageQuery = supabase
+        .from("raphael_datasets")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .range(offset, offset + EXPORT_PAGE_SIZE - 1);
+
+      if (modFilter && isValidDatasetModule(modFilter)) {
+        pageQuery = pageQuery.eq("module", modFilter);
+      }
+      if (statusFilter && isValidDatasetStatus(statusFilter)) {
+        pageQuery = pageQuery.eq("status", statusFilter);
+      }
+
+      const { data, error } = await pageQuery;
+      if (error) {
+        console.error("[datasets GET export] Supabase error:", error.message);
+        return NextResponse.json(
+          { error: "Failed to export dataset records" },
+          { status: 500 }
+        );
+      }
+
+      const batch = (data ?? []) as DatasetRow[];
+      allRows.push(...batch);
+      if (batch.length < EXPORT_PAGE_SIZE) break;
+    }
+
+    return NextResponse.json({
+      configured: true,
+      items: allRows,
+    });
+  }
 
   let query = supabase
     .from("raphael_datasets")
     .select("*")
     .order("created_at", { ascending: false })
-    .limit(limit);
+    .limit(safeLimit);
 
   if (modFilter && isValidDatasetModule(modFilter)) {
     query = query.eq("module", modFilter);
@@ -48,7 +105,11 @@ export async function GET(req: NextRequest) {
   ]);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("[datasets GET] Supabase error:", error.message);
+    return NextResponse.json(
+      { error: "Failed to fetch dataset records" },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({
@@ -59,19 +120,20 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!verifySameOrigin(req)) {
+    return NextResponse.json(
+      { error: "Cross-origin request rejected" },
+      { status: 403 }
+    );
+  }
+
   if (!(await verifyWorkspaceSession())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const supabase = getSupabaseAdmin();
   if (!supabase) {
-    return NextResponse.json(
-      {
-        error:
-          "Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in interface/.env.local.",
-      },
-      { status: 503 }
-    );
+    return NextResponse.json({ error: unconfiguredWarning() }, { status: 503 });
   }
 
   let body: {
@@ -110,6 +172,19 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  if (
+    inputText.length > MAX_INPUT_TEXT_LENGTH ||
+    targetOutput.length > MAX_TARGET_OUTPUT_LENGTH ||
+    (reasoningOrTone && reasoningOrTone.length > MAX_REASONING_TEXT_LENGTH)
+  ) {
+    return NextResponse.json(
+      {
+        error: `Input exceeds maximum length (${MAX_INPUT_TEXT_LENGTH} chars).`,
+      },
+      { status: 400 }
+    );
+  }
+
   const { data, error } = await supabase
     .from("raphael_datasets")
     .insert({
@@ -123,7 +198,11 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("[datasets POST] Supabase error:", error.message);
+    return NextResponse.json(
+      { error: "Failed to save dataset entry" },
+      { status: 500 }
+    );
   }
 
   const stats = await fetchModuleCounts(supabase);
@@ -131,16 +210,20 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+  if (!verifySameOrigin(req)) {
+    return NextResponse.json(
+      { error: "Cross-origin request rejected" },
+      { status: 403 }
+    );
+  }
+
   if (!(await verifyWorkspaceSession())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const supabase = getSupabaseAdmin();
   if (!supabase) {
-    return NextResponse.json(
-      { error: "Supabase is not configured" },
-      { status: 503 }
-    );
+    return NextResponse.json({ error: unconfiguredWarning() }, { status: 503 });
   }
 
   let body: { id?: unknown; status?: unknown } = {};
@@ -151,42 +234,57 @@ export async function PATCH(req: NextRequest) {
   }
 
   const id = typeof body.id === "string" ? body.id.trim() : "";
-  if (!id || !isValidDatasetStatus(body.status)) {
+  if (!isValidUuid(id) || !isValidDatasetStatus(body.status)) {
     return NextResponse.json(
-      { error: "Valid id and status ('RAW' | 'VERIFIED') are required" },
+      { error: "Valid UUID id and status ('RAW' | 'VERIFIED') are required" },
       { status: 400 }
     );
   }
 
   const { data, error } = await supabase
     .from("raphael_datasets")
-    .update({ status: body.status })
+    .update({ status: body.status, updated_at: new Date().toISOString() })
     .eq("id", id)
     .select("*")
-    .single();
+    .maybeSingle();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("[datasets PATCH] Supabase error:", error.message);
+    return NextResponse.json(
+      { error: "Failed to update dataset status" },
+      { status: 500 }
+    );
+  }
+
+  if (!data) {
+    return NextResponse.json(
+      { error: "Dataset entry not found" },
+      { status: 404 }
+    );
   }
 
   return NextResponse.json({ item: data });
 }
 
 export async function DELETE(req: NextRequest) {
+  if (!verifySameOrigin(req)) {
+    return NextResponse.json(
+      { error: "Cross-origin request rejected" },
+      { status: 403 }
+    );
+  }
+
   if (!(await verifyWorkspaceSession())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const supabase = getSupabaseAdmin();
   if (!supabase) {
-    return NextResponse.json(
-      { error: "Supabase is not configured" },
-      { status: 503 }
-    );
+    return NextResponse.json({ error: unconfiguredWarning() }, { status: 503 });
   }
 
   const { searchParams } = new URL(req.url);
-  let id = searchParams.get("id") ?? "";
+  let id = (searchParams.get("id") ?? "").trim();
 
   if (!id) {
     try {
@@ -197,8 +295,11 @@ export async function DELETE(req: NextRequest) {
     }
   }
 
-  if (!id) {
-    return NextResponse.json({ error: "Missing dataset id" }, { status: 400 });
+  if (!isValidUuid(id)) {
+    return NextResponse.json(
+      { error: "Invalid dataset UUID" },
+      { status: 400 }
+    );
   }
 
   const { error } = await supabase
@@ -207,7 +308,11 @@ export async function DELETE(req: NextRequest) {
     .eq("id", id);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("[datasets DELETE] Supabase error:", error.message);
+    return NextResponse.json(
+      { error: "Failed to delete dataset entry" },
+      { status: 500 }
+    );
   }
 
   const stats = await fetchModuleCounts(supabase);

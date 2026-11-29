@@ -1705,9 +1705,10 @@ export default function CortexPage() {
     setProbeInput("");
   };
 
-  // Periodically sync live active surge count into Raphael Core Console telemetry
+  // Periodically sync live active surge count into Raphael Core Console ONLY when Console is open
   useEffect(() => {
-    const id = window.setInterval(() => {
+    if (!coreConsoleOpen) return;
+    const syncActiveCount = () => {
       let active = 0;
       for (let i = 0; i < tier1Curves.length; i++) {
         if (tier1Curves[i].surgeActive) active++;
@@ -1717,9 +1718,11 @@ export default function CortexPage() {
           ? prev
           : { ...prev, activeSurgeCount: active }
       );
-    }, 380);
+    };
+    syncActiveCount();
+    const id = window.setInterval(syncActiveCount, 380);
     return () => window.clearInterval(id);
-  }, [tier1Curves]);
+  }, [coreConsoleOpen, tier1Curves]);
 
   // ===========================================================================
   // THREE.JS WEBGL 3D ENGINE (3-TIER 4,200+ TRACTS + L6-L8 + CLICKABLE CORE)
@@ -1742,13 +1745,15 @@ export default function CortexPage() {
       antialias: true,
       powerPreference: "high-performance",
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const initialDpr = Math.min(window.devicePixelRatio || 1, 2);
+    renderer.setPixelRatio(initialDpr);
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
     container.appendChild(renderer.domElement);
 
     const composer = new EffectComposer(renderer);
+    composer.setPixelRatio(initialDpr);
     composer.addPass(new RenderPass(scene, camera));
 
     const bloomPass = new UnrealBloomPass(
@@ -2442,18 +2447,34 @@ export default function CortexPage() {
       if (!container) return;
       width = container.clientWidth || window.innerWidth;
       height = container.clientHeight || window.innerHeight;
+      const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(nextDpr);
       renderer.setSize(width, height);
+      composer.setPixelRatio(nextDpr);
+      // composer.setSize automatically resizes all passes (including bloomPass) at full effective DPR
       composer.setSize(width, height);
-      bloomPass.setSize(width, height);
     };
     window.addEventListener("resize", handleResize);
+
+    // Gracefully pause animation loop if WebGL context is lost (e.g. backgrounded iPadOS tab)
+    let animId = 0;
+    let contextLost = false;
+    const onWebglContextLost = (e: Event) => {
+      e.preventDefault();
+      contextLost = true;
+      window.cancelAnimationFrame(animId);
+    };
+    renderer.domElement.addEventListener(
+      "webglcontextlost",
+      onWebglContextLost,
+      false
+    );
 
     // =========================================================================
     // 60FPS MASTER RENDER LOOP
     // =========================================================================
-    let animId = 0;
     let lastTime = performance.now();
     let waveTimer = 0;
     let prevFocusMod: ModuleKey | "__init__" = "__init__";
@@ -2494,6 +2515,7 @@ export default function CortexPage() {
     };
 
     const animate = (now: number) => {
+      if (contextLost) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       const tSec = now * 0.001;
       lastTime = now;
@@ -2955,9 +2977,32 @@ export default function CortexPage() {
       shockUnitGeo.dispose();
       shockMaterials.forEach((m) => m.dispose());
 
+      // Release dangling closure ref so scene/camera/meshes are immediately GC-eligible
+      triggerShockwaveFnRef.current = null;
+      renderer.domElement.removeEventListener(
+        "webglcontextlost",
+        onWebglContextLost,
+        false
+      );
+
+      // Explicitly dispose UnrealBloomPass internal high-pass shader + EffectComposer HalfFloat render targets
+      (
+        bloomPass as UnrealBloomPass & {
+          materialHighPassFilter?: THREE.Material;
+        }
+      ).materialHighPassFilter?.dispose();
       bloomPass.dispose();
+      composer.renderTarget1.dispose();
+      composer.renderTarget2.dispose();
       composer.dispose();
+
+      scene.clear();
+      renderer.renderLists.dispose();
       renderer.dispose();
+      // Critical for iPadOS Mobile Safari: immediately release the hardware WebGL context
+      // instead of waiting on lazy garbage collection when navigating /cortex <-> /workspace
+      renderer.forceContextLoss();
+
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
@@ -3107,7 +3152,7 @@ export default function CortexPage() {
           <span className="text-[#3F3F46]">/</span>
           <span>{nodes.length} NODES</span>
           <span className="text-[#3F3F46]">·</span>
-          <span>{totalTractCount.toLocaleString()} CURVED TRACTS</span>
+          <span>{totalTractCount.toLocaleString("en-US")} CURVED TRACTS</span>
         </div>
       </div>
 

@@ -5,20 +5,21 @@ __pycache__/
 *$py.class
 .pytest_cache/
 
-# Node / Next.js (interface/)
+# Node / Next.js / Vercel
 node_modules/
 **/node_modules/
+.vercel/
+interface/.vercel/
 interface/.next/
 interface/out/
 interface/build/
 *.tsbuildinfo
 interface/next-env.d.ts
-.env
-.env.local
-.env*.local
-interface/.env
-interface/.env.local
-interface/.env*.local
+
+# Environment secrets (allow only .env.example templates)
+.env*
+!.env.example
+interface/.env*
 !interface/.env.example
 
 # OS

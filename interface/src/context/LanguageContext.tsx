@@ -1,8 +1,10 @@
 "use client";
 
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 export type Locale = "en" | "th";
+
+const STORAGE_KEY = "raphael_rc1_locale";
 
 interface LanguageContextValue {
   locale: Locale;
@@ -13,11 +15,48 @@ interface LanguageContextValue {
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocale] = useState<Locale>("en");
+  // Deterministic "en" initial state guarantees 100% SSR <-> Client hydration match
+  const [locale, setLocaleState] = useState<Locale>("en");
 
-  const toggleLocale = () => {
-    setLocale((prev) => (prev === "en" ? "th" : "en"));
-  };
+  // Hydrate persisted locale after mount & sync <html lang="...">
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved === "en" || saved === "th") {
+        setLocaleState(saved);
+        document.documentElement.lang = saved;
+      }
+    } catch {
+      // ignore storage restrictions in private browsing
+    }
+  }, []);
+
+  const setLocale = useCallback((next: Locale) => {
+    setLocaleState(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = next;
+    }
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // ignore storage restrictions
+    }
+  }, []);
+
+  const toggleLocale = useCallback(() => {
+    setLocaleState((prev) => {
+      const next: Locale = prev === "en" ? "th" : "en";
+      if (typeof document !== "undefined") {
+        document.documentElement.lang = next;
+      }
+      try {
+        window.localStorage.setItem(STORAGE_KEY, next);
+      } catch {
+        // ignore storage restrictions
+      }
+      return next;
+    });
+  }, []);
 
   return (
     <LanguageContext.Provider value={{ locale, setLocale, toggleLocale }}>

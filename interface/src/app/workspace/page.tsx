@@ -1,8 +1,15 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
   CheckCircle2,
@@ -14,7 +21,6 @@ import {
   Plus,
   RefreshCw,
   Trash2,
-  AlertCircle,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import {
@@ -23,6 +29,9 @@ import {
   DatasetRow,
   DatasetStatsPayload,
   DatasetStatus,
+  MAX_INPUT_TEXT_LENGTH,
+  MAX_REASONING_TEXT_LENGTH,
+  MAX_TARGET_OUTPUT_LENGTH,
   MODULE_TARGETS,
   TOTAL_DATASET_TARGET,
 } from "@/lib/datasetTypes";
@@ -164,6 +173,36 @@ const DEFAULT_STATS: DatasetStatsPayload = {
   totalTarget: TOTAL_DATASET_TARGET,
 };
 
+async function fetchJsonWithTimeout<T = Record<string, unknown>>(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 12000,
+  externalSignal?: AbortSignal
+): Promise<{ status: number; ok: boolean; data: T }> {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+
+  try {
+    const res = await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+    const parsed = (await res.json().catch(() => ({}))) as T;
+    return { status: res.status, ok: res.ok, data: parsed };
+  } finally {
+    window.clearTimeout(timeoutId);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
+  }
+}
+
 export default function KaolatexWorkspacePage() {
   const { locale, setLocale } = useLanguage();
   const isTh = locale === "th";
@@ -191,35 +230,94 @@ export default function KaolatexWorkspacePage() {
   const [supabaseWarning, setSupabaseWarning] = useState<string | null>(null);
   const [listFilter, setListFilter] = useState<"ALL" | DatasetModule>("ALL");
   const [exportScope, setExportScope] = useState<"ALL" | DatasetModule>("ALL");
+  const [exportVerifiedOnly, setExportVerifiedOnly] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [pendingRowMap, setPendingRowMap] = useState<Record<string, boolean>>(
+    {}
+  );
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  // Synchronous concurrency locks & cleanup trackers
+  const unlockLockRef = useRef(false);
+  const submitLockRef = useRef(false);
+  const exportLockRef = useRef(false);
+  const pendingRowsSetRef = useRef<Set<string>>(new Set());
+  const loadAbortRef = useRef<AbortController | null>(null);
+  const toastTimersRef = useRef<number[]>([]);
+  const blobUrlTimersRef = useRef<Array<{ timer: number; url: string }>>([]);
+
+  useEffect(() => {
+    return () => {
+      loadAbortRef.current?.abort();
+      toastTimersRef.current.forEach((id) => window.clearTimeout(id));
+      toastTimersRef.current = [];
+      blobUrlTimersRef.current.forEach(({ timer, url }) => {
+        window.clearTimeout(timer);
+        URL.revokeObjectURL(url);
+      });
+      blobUrlTimersRef.current = [];
+    };
+  }, []);
 
   const pushToast = useCallback((kind: "success" | "error", text: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
-    setToasts((prev) => [...prev, { id, kind, text }]);
-    window.setTimeout(() => {
+    setToasts((prev) => [...prev.slice(-4), { id, kind, text }]);
+    const timerId = window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
+      toastTimersRef.current = toastTimersRef.current.filter(
+        (tid) => tid !== timerId
+      );
     }, 3600);
+    toastTimersRef.current.push(timerId);
+  }, []);
+
+  const markRowPending = useCallback((id: string, busy: boolean) => {
+    if (busy) {
+      pendingRowsSetRef.current.add(id);
+      setPendingRowMap((prev) => ({ ...prev, [id]: true }));
+    } else {
+      pendingRowsSetRef.current.delete(id);
+      setPendingRowMap((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }
   }, []);
 
   const loadWorkspaceData = useCallback(
     async (filterMod: "ALL" | DatasetModule = listFilter) => {
+      loadAbortRef.current?.abort();
+      const abortCtrl = new AbortController();
+      loadAbortRef.current = abortCtrl;
+
       setLoadingData(true);
       try {
         const qs =
           filterMod === "ALL"
             ? "?limit=60"
             : `?module=${encodeURIComponent(filterMod)}&limit=60`;
-        const res = await fetch(`/api/workspace/datasets${qs}`, {
-          cache: "no-store",
-        });
-        if (res.status === 401) {
+        const { status, ok, data } = await fetchJsonWithTimeout<{
+          items?: DatasetRow[];
+          stats?: DatasetStatsPayload;
+          warning?: string;
+          error?: string;
+        }>(
+          `/api/workspace/datasets${qs}`,
+          { cache: "no-store" },
+          12000,
+          abortCtrl.signal
+        );
+
+        if (abortCtrl.signal.aborted) return;
+
+        if (status === 401) {
           setAuthenticated(false);
+          setItems([]);
           return;
         }
-        const data = await res.json();
-        if (!res.ok) {
+        if (!ok) {
           pushToast("error", data.error ?? "Failed to fetch datasets");
           return;
         }
@@ -227,12 +325,15 @@ export default function KaolatexWorkspacePage() {
         if (data.stats) setStats(data.stats);
         setSupabaseWarning(data.warning ?? null);
       } catch {
+        if (abortCtrl.signal.aborted) return;
         pushToast(
           "error",
           isTh ? "เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ" : "Network error loading datasets"
         );
       } finally {
-        setLoadingData(false);
+        if (!abortCtrl.signal.aborted) {
+          setLoadingData(false);
+        }
       }
     },
     [isTh, listFilter, pushToast]
@@ -240,24 +341,33 @@ export default function KaolatexWorkspacePage() {
 
   // Initial server session check
   useEffect(() => {
-    let active = true;
+    const abortCtrl = new AbortController();
     (async () => {
       try {
-        const res = await fetch("/api/workspace/auth", { cache: "no-store" });
-        const data = await res.json();
-        if (!active) return;
-        setPinConfigured(Boolean(data.configured));
-        if (data.authenticated) {
-          setAuthenticated(true);
+        const { ok, data } = await fetchJsonWithTimeout<{
+          authenticated?: boolean;
+          configured?: boolean;
+        }>(
+          "/api/workspace/auth",
+          { cache: "no-store" },
+          8000,
+          abortCtrl.signal
+        );
+        if (abortCtrl.signal.aborted) return;
+        if (ok) {
+          setPinConfigured(Boolean(data.configured));
+          if (data.authenticated) {
+            setAuthenticated(true);
+          }
         }
       } catch {
         // stay locked on error
       } finally {
-        if (active) setCheckingAuth(false);
+        if (!abortCtrl.signal.aborted) setCheckingAuth(false);
       }
     })();
     return () => {
-      active = false;
+      abortCtrl.abort();
     };
   }, []);
 
@@ -269,17 +379,23 @@ export default function KaolatexWorkspacePage() {
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pinInput.trim() || pinLoading) return;
+    const cleanedPin = pinInput.trim();
+    if (!cleanedPin || unlockLockRef.current) return;
+
+    unlockLockRef.current = true;
     setPinLoading(true);
     setPinError(null);
     try {
-      const res = await fetch("/api/workspace/auth", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pin: pinInput.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
+      const { ok, data } = await fetchJsonWithTimeout<{ error?: string }>(
+        "/api/workspace/auth",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pin: cleanedPin }),
+        },
+        10000
+      );
+      if (!ok) {
         setPinError(
           data.error === "Invalid PIN"
             ? isTh
@@ -297,45 +413,90 @@ export default function KaolatexWorkspacePage() {
         isTh ? "เกิดข้อผิดพลาดในการตรวจสอบสิทธิ์" : "Connection error verifying PIN"
       );
     } finally {
+      unlockLockRef.current = false;
       setPinLoading(false);
     }
   };
 
   const handleLockWorkspace = async () => {
-    await fetch("/api/workspace/auth", { method: "DELETE" });
-    setAuthenticated(false);
-    setItems([]);
+    loadAbortRef.current?.abort();
+    try {
+      await fetchJsonWithTimeout(
+        "/api/workspace/auth",
+        { method: "DELETE" },
+        6000
+      );
+    } catch {
+      // Even if offline, clear local screen state immediately
+    } finally {
+      setAuthenticated(false);
+      setItems([]);
+    }
   };
 
   const handleSubmitDataset = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputText.trim() || !targetOutput.trim() || submitting) return;
+    const trimmedIn = inputText.trim();
+    const trimmedReason = reasoningOrTone.trim();
+    const trimmedOut = targetOutput.trim();
 
+    if (!trimmedIn || !trimmedOut || submitLockRef.current) return;
+
+    if (
+      trimmedIn.length > MAX_INPUT_TEXT_LENGTH ||
+      trimmedOut.length > MAX_TARGET_OUTPUT_LENGTH ||
+      trimmedReason.length > MAX_REASONING_TEXT_LENGTH
+    ) {
+      pushToast(
+        "error",
+        isTh
+          ? `ความยาวข้อความเกินกำหนดสูงสุด (${MAX_INPUT_TEXT_LENGTH.toLocaleString("en-US")} ตัวอักษร)`
+          : `Text exceeds max length (${MAX_INPUT_TEXT_LENGTH.toLocaleString("en-US")} chars)`
+      );
+      return;
+    }
+
+    submitLockRef.current = true;
     setSubmitting(true);
     try {
-      const res = await fetch("/api/workspace/datasets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          module: selectedModule,
-          input_text: inputText.trim(),
-          reasoning_or_tone: reasoningOrTone.trim() || null,
-          target_output: targetOutput.trim(),
-          status: initialStatus,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
+      const { status, ok, data } = await fetchJsonWithTimeout<{
+        item?: DatasetRow;
+        stats?: DatasetStatsPayload;
+        error?: string;
+      }>(
+        "/api/workspace/datasets",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            module: selectedModule,
+            input_text: trimmedIn,
+            reasoning_or_tone: trimmedReason || null,
+            target_output: trimmedOut,
+            status: initialStatus,
+          }),
+        },
+        15000
+      );
+
+      if (status === 401) {
+        setAuthenticated(false);
+        setItems([]);
+        return;
+      }
+
+      if (!ok || !data.item) {
         pushToast("error", data.error ?? "Failed to save dataset entry");
         return;
       }
 
+      const createdItem = data.item;
       setInputText("");
       setReasoningOrTone("");
       setTargetOutput("");
       if (data.stats) setStats(data.stats);
       if (listFilter === "ALL" || listFilter === selectedModule) {
-        setItems((prev) => [data.item, ...prev]);
+        setItems((prev) => [createdItem, ...prev]);
       }
       pushToast(
         "success",
@@ -346,30 +507,46 @@ export default function KaolatexWorkspacePage() {
     } catch {
       pushToast(
         "error",
-        isTh ? "บันทึกข้อมูลไม่สำเร็จ" : "Network error saving dataset"
+        isTh ? "บันทึกข้อมูลไม่สำเร็จ (หมดเวลาเชื่อมต่อ)" : "Network timeout saving dataset"
       );
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleToggleStatus = async (row: DatasetRow) => {
+    if (pendingRowsSetRef.current.has(row.id)) return;
+    markRowPending(row.id, true);
+
     const nextStatus: DatasetStatus =
       row.status === "RAW" ? "VERIFIED" : "RAW";
     try {
-      const res = await fetch("/api/workspace/datasets", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: row.id, status: nextStatus }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
+      const { status, ok, data } = await fetchJsonWithTimeout<{
+        item?: DatasetRow;
+        error?: string;
+      }>(
+        "/api/workspace/datasets",
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: row.id, status: nextStatus }),
+        },
+        10000
+      );
+
+      if (status === 401) {
+        setAuthenticated(false);
+        setItems([]);
+        return;
+      }
+
+      if (!ok || !data.item) {
         pushToast("error", data.error ?? "Failed to update status");
         return;
       }
-      setItems((prev) =>
-        prev.map((it) => (it.id === row.id ? data.item : it))
-      );
+      const updated = data.item;
+      setItems((prev) => prev.map((it) => (it.id === row.id ? updated : it)));
       pushToast(
         "success",
         isTh
@@ -377,18 +554,34 @@ export default function KaolatexWorkspacePage() {
           : `Marked entry as ${nextStatus}`
       );
     } catch {
-      pushToast("error", "Error updating status");
+      pushToast("error", "Network error updating status");
+    } finally {
+      markRowPending(row.id, false);
     }
   };
 
   const handleDeleteRow = async (id: string) => {
+    if (pendingRowsSetRef.current.has(id)) return;
+    markRowPending(id, true);
+
     try {
-      const res = await fetch(
+      const { status, ok, data } = await fetchJsonWithTimeout<{
+        ok?: boolean;
+        stats?: DatasetStatsPayload;
+        error?: string;
+      }>(
         `/api/workspace/datasets?id=${encodeURIComponent(id)}`,
-        { method: "DELETE" }
+        { method: "DELETE" },
+        10000
       );
-      const data = await res.json();
-      if (!res.ok) {
+
+      if (status === 401) {
+        setAuthenticated(false);
+        setItems([]);
+        return;
+      }
+
+      if (!ok) {
         pushToast("error", data.error ?? "Failed to delete entry");
         return;
       }
@@ -399,23 +592,37 @@ export default function KaolatexWorkspacePage() {
         isTh ? "ลบรายการข้อมูลแล้ว" : "Deleted dataset entry"
       );
     } catch {
-      pushToast("error", "Error deleting entry");
+      pushToast("error", "Network error deleting entry");
+    } finally {
+      markRowPending(id, false);
     }
   };
 
   const handleExportJsonl = async () => {
-    if (exporting) return;
+    if (exportLockRef.current) return;
+    exportLockRef.current = true;
     setExporting(true);
     try {
-      const qs =
-        exportScope === "ALL"
-          ? "?export=1"
-          : `?export=1&module=${encodeURIComponent(exportScope)}`;
-      const res = await fetch(`/api/workspace/datasets${qs}`, {
-        cache: "no-store",
-      });
-      const data = await res.json();
-      if (!res.ok) {
+      const params = new URLSearchParams({ export: "1" });
+      if (exportScope !== "ALL") params.set("module", exportScope);
+      if (exportVerifiedOnly) params.set("status", "VERIFIED");
+
+      const { status, ok, data } = await fetchJsonWithTimeout<{
+        items?: DatasetRow[];
+        error?: string;
+      }>(
+        `/api/workspace/datasets?${params.toString()}`,
+        { cache: "no-store" },
+        25000
+      );
+
+      if (status === 401) {
+        setAuthenticated(false);
+        setItems([]);
+        return;
+      }
+
+      if (!ok) {
         pushToast("error", data.error ?? "Export failed");
         return;
       }
@@ -433,9 +640,9 @@ export default function KaolatexWorkspacePage() {
           JSON.stringify({
             id: r.id,
             module: r.module,
-            input: r.input_text,
+            input_text: r.input_text,
             reasoning_or_tone: r.reasoning_or_tone ?? "",
-            output: r.target_output,
+            target_output: r.target_output,
             status: r.status,
             created_at: r.created_at,
           })
@@ -451,23 +658,34 @@ export default function KaolatexWorkspacePage() {
         exportScope === "ALL"
           ? "all_modules"
           : exportScope.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      const statusSuffix = exportVerifiedOnly ? "_verified" : "";
       const dateTag = new Date().toISOString().slice(0, 10);
       a.href = url;
-      a.download = `raphael_rc1_${slug}_${dateTag}.jsonl`;
+      a.download = `raphael_rc1_${slug}${statusSuffix}_${dateTag}.jsonl`;
+      a.rel = "noopener";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+
+      // Defer URL revocation by 2000ms so iPadOS Safari WebKit finishes reading the Blob stream!
+      const revokeTimer = window.setTimeout(() => {
+        URL.revokeObjectURL(url);
+        blobUrlTimersRef.current = blobUrlTimersRef.current.filter(
+          (entry) => entry.timer !== revokeTimer
+        );
+      }, 2000);
+      blobUrlTimersRef.current.push({ timer: revokeTimer, url });
 
       pushToast(
         "success",
         isTh
-          ? `ดาวน์โหลด ${rows.length} รายการ (.jsonl) สำเร็จ`
-          : `Exported ${rows.length} records (.jsonl)`
+          ? `ดาวน์โหลด ${rows.length.toLocaleString("en-US")} รายการ (.jsonl) สำเร็จ`
+          : `Exported ${rows.length.toLocaleString("en-US")} records (.jsonl)`
       );
     } catch {
-      pushToast("error", "Export failed");
+      pushToast("error", "Export failed or timed out");
     } finally {
+      exportLockRef.current = false;
       setExporting(false);
     }
   };
@@ -626,8 +844,8 @@ export default function KaolatexWorkspacePage() {
             {!pinConfigured && (
               <div className="mt-4 border border-dashed border-white/25 bg-[#050505] p-3 font-mono text-[11px] leading-relaxed text-[#D4D4D8]">
                 {isTh
-                  ? "ยังไม่ได้ตั้งค่า WORKSPACE_PIN ในไฟล์ interface/.env.local"
-                  : "WORKSPACE_PIN is not set yet in interface/.env.local."}
+                  ? "ยังไม่ได้ตั้งค่ารหัสผ่าน WORKSPACE_PIN บนเซิร์ฟเวอร์"
+                  : "Workspace PIN is not configured on the server yet."}
               </div>
             )}
 
@@ -642,8 +860,8 @@ export default function KaolatexWorkspacePage() {
                 <input
                   id="workspace-pin"
                   type="password"
-                  inputMode="numeric"
                   autoComplete="current-password"
+                  maxLength={64}
                   autoFocus
                   value={pinInput}
                   onChange={(e) => setPinInput(e.target.value)}
@@ -681,7 +899,7 @@ export default function KaolatexWorkspacePage() {
         <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
           {supabaseWarning && (
             <div className="border border-dashed border-white/30 bg-[#09090B] p-4 font-mono text-xs leading-relaxed text-[#D4D4D8]">
-              <strong className="text-white">SUPABASE NOTICE: </strong>
+              <strong className="text-white">DATABASE NOTICE: </strong>
               {supabaseWarning}
             </div>
           )}
@@ -708,8 +926,8 @@ export default function KaolatexWorkspacePage() {
                   {isTh ? "รวมทั้งหมด:" : "TOTAL CORPUS:"}
                 </span>
                 <span className="text-base font-semibold text-white tabular-nums">
-                  {stats.totalCount.toLocaleString()} /{" "}
-                  {stats.totalTarget.toLocaleString()}
+                  {stats.totalCount.toLocaleString("en-US")} /{" "}
+                  {stats.totalTarget.toLocaleString("en-US")}
                 </span>
                 <span className="border border-white/25 bg-white/5 px-2 py-0.5 text-[10px] text-white tabular-nums">
                   {overallPct}%
@@ -820,6 +1038,7 @@ export default function KaolatexWorkspacePage() {
                 <textarea
                   rows={3}
                   required
+                  maxLength={MAX_INPUT_TEXT_LENGTH}
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   placeholder={
@@ -840,6 +1059,7 @@ export default function KaolatexWorkspacePage() {
                 </label>
                 <textarea
                   rows={2}
+                  maxLength={MAX_REASONING_TEXT_LENGTH}
                   value={reasoningOrTone}
                   onChange={(e) => setReasoningOrTone(e.target.value)}
                   placeholder={
@@ -862,6 +1082,7 @@ export default function KaolatexWorkspacePage() {
                 <textarea
                   rows={3}
                   required
+                  maxLength={MAX_TARGET_OUTPUT_LENGTH}
                   value={targetOutput}
                   onChange={(e) => setTargetOutput(e.target.value)}
                   placeholder={
@@ -956,9 +1177,27 @@ export default function KaolatexWorkspacePage() {
 
                 <button
                   type="button"
+                  onClick={() => setExportVerifiedOnly((v) => !v)}
+                  className={`min-h-[42px] border px-3 py-2 font-mono text-[11px] tracking-[0.1em] transition-colors cursor-pointer ${
+                    exportVerifiedOnly
+                      ? "border-white bg-white/15 text-white font-semibold"
+                      : "border-[#26262B] bg-[#050505] text-[#8A8A8A] hover:text-white"
+                  }`}
+                >
+                  {exportVerifiedOnly
+                    ? isTh
+                      ? "เฉพาะ VERIFIED"
+                      : "VERIFIED ONLY"
+                    : isTh
+                    ? "รวม RAW+VERIFIED"
+                    : "ALL STATUS"}
+                </button>
+
+                <button
+                  type="button"
                   onClick={handleExportJsonl}
                   disabled={exporting}
-                  className="inline-flex min-h-[42px] items-center gap-2 border border-white bg-white px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[#050505] transition-colors hover:bg-[#E4E4E7] disabled:opacity-40 cursor-pointer"
+                  className="inline-flex min-h-[42px] items-center gap-2 border border-white bg-white px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-[#050505] transition-colors hover:bg-[#E4E4E7] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>
@@ -969,8 +1208,9 @@ export default function KaolatexWorkspacePage() {
                 <button
                   type="button"
                   onClick={() => loadWorkspaceData(listFilter)}
+                  disabled={loadingData}
                   title={isTh ? "รีเฟรชข้อมูล" : "Refresh"}
-                  className="inline-flex min-h-[42px] items-center justify-center border border-[#1F1F1F] bg-[#050505] px-3 text-[#A1A1AA] transition-colors hover:border-white/50 hover:text-white cursor-pointer"
+                  className="inline-flex min-h-[42px] items-center justify-center border border-[#1F1F1F] bg-[#050505] px-3 text-[#A1A1AA] transition-colors hover:border-white/50 hover:text-white disabled:opacity-40 cursor-pointer"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${
@@ -1017,10 +1257,14 @@ export default function KaolatexWorkspacePage() {
               ) : (
                 items.map((row) => {
                   const isVerified = row.status === "VERIFIED";
+                  const isRowBusy = Boolean(pendingRowMap[row.id]);
+
                   return (
                     <article
                       key={row.id}
-                      className="flex flex-col gap-3.5 p-4 transition-colors hover:bg-[#09090C] sm:p-5"
+                      className={`flex flex-col gap-3.5 p-4 transition-colors hover:bg-[#09090C] sm:p-5 ${
+                        isRowBusy ? "opacity-55" : ""
+                      }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
@@ -1041,13 +1285,14 @@ export default function KaolatexWorkspacePage() {
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
+                            disabled={isRowBusy}
                             onClick={() => handleToggleStatus(row)}
                             title={
                               isTh
                                 ? "คลิกเพื่อสลับสถานะ RAW / VERIFIED"
                                 : "Click to toggle RAW / VERIFIED"
                             }
-                            className={`inline-flex min-h-[34px] items-center gap-1.5 border px-2.5 py-1 font-mono text-[10px] tracking-[0.14em] transition-colors cursor-pointer ${
+                            className={`inline-flex min-h-[34px] items-center gap-1.5 border px-2.5 py-1 font-mono text-[10px] tracking-[0.14em] transition-colors disabled:cursor-not-allowed cursor-pointer ${
                               isVerified
                                 ? "border-white bg-white text-[#050505] font-semibold"
                                 : "border-[#2E2E34] bg-transparent text-[#A1A1AA] hover:border-white hover:text-white"
@@ -1059,9 +1304,10 @@ export default function KaolatexWorkspacePage() {
 
                           <button
                             type="button"
+                            disabled={isRowBusy}
                             onClick={() => handleDeleteRow(row.id)}
                             title={isTh ? "ลบรายการนี้" : "Delete entry"}
-                            className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center border border-[#1F1F1F] bg-[#0A0A0C] text-[#71717A] transition-colors hover:border-white/60 hover:text-white cursor-pointer"
+                            className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center border border-[#1F1F1F] bg-[#0A0A0C] text-[#71717A] transition-colors hover:border-white/60 hover:text-white disabled:cursor-not-allowed cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -1073,7 +1319,7 @@ export default function KaolatexWorkspacePage() {
                           <div className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-[#71717A]">
                             INPUT
                           </div>
-                          <p className="mt-1 whitespace-pre-wrap text-[#E4E4E7]">
+                          <p className="mt-1 whitespace-pre-wrap break-words text-[#E4E4E7]">
                             {row.input_text}
                           </p>
                         </div>
@@ -1082,7 +1328,7 @@ export default function KaolatexWorkspacePage() {
                           <div className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-[#71717A]">
                             REASONING / TONE
                           </div>
-                          <p className="mt-1 whitespace-pre-wrap text-[#A1A1AA]">
+                          <p className="mt-1 whitespace-pre-wrap break-words text-[#A1A1AA]">
                             {row.reasoning_or_tone || "—"}
                           </p>
                         </div>
@@ -1091,7 +1337,7 @@ export default function KaolatexWorkspacePage() {
                           <div className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-[#71717A]">
                             TARGET OUTPUT
                           </div>
-                          <p className="mt-1 whitespace-pre-wrap text-white">
+                          <p className="mt-1 whitespace-pre-wrap break-words text-white">
                             {row.target_output}
                           </p>
                         </div>

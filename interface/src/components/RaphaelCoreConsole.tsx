@@ -82,21 +82,32 @@ export function RaphaelCoreConsole({
   // Sync live public aggregate counts from /api/workspace/stats whenever opened
   useEffect(() => {
     if (!open) return;
-    let active = true;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 8000);
+
     (async () => {
       try {
-        const res = await fetch("/api/workspace/stats", { cache: "no-store" });
+        const res = await fetch("/api/workspace/stats", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         if (!res.ok) return;
-        const payload = (await res.json()) as DatasetStatsPayload;
-        if (active && payload && payload.counts) {
+        const payload = (await res
+          .json()
+          .catch(() => null)) as DatasetStatsPayload | null;
+        if (!controller.signal.aborted && payload && payload.counts) {
           setDatasetStats(payload);
         }
       } catch {
-        // gracefully retain fallback counts if offline
+        // gracefully retain fallback counts if offline or aborted
+      } finally {
+        window.clearTimeout(timeoutId);
       }
     })();
+
     return () => {
-      active = false;
+      controller.abort();
+      window.clearTimeout(timeoutId);
     };
   }, [open]);
 
@@ -375,7 +386,7 @@ export function RaphaelCoreConsole({
           <span className="text-[#8A8A8A]">LATENT: 384-D (S^383)</span>
           <span className="text-white tabular-nums">
             ACTIVE TRACTS: {snapshot.activeSurgeCount} /{" "}
-            {snapshot.totalTractCount.toLocaleString()}
+            {snapshot.totalTractCount.toLocaleString("en-US")}
           </span>
         </div>
       </div>
