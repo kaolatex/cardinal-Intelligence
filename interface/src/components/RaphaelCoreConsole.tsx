@@ -1,7 +1,13 @@
 "use client";
 
-import React from "react";
-import { Cpu, Activity, MessageSquare, Sparkles, X } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Cpu, Activity, Database, MessageSquare, Sparkles, X } from "lucide-react";
+import {
+  DATASET_MODULES,
+  DatasetStatsPayload,
+  MODULE_TARGETS,
+  TOTAL_DATASET_TARGET,
+} from "@/lib/datasetTypes";
 
 export type MindState = "IDLE" | "THINKING" | "CONVERGED";
 
@@ -51,20 +57,63 @@ const PHASE_SEGMENTS = [
   { code: "P5", status: "VISION", pct: 0 },
 ];
 
+const FALLBACK_STATS: DatasetStatsPayload = {
+  configured: false,
+  counts: {
+    "ToM-Sensor": 0,
+    "BROCA-BRIDGE": 0,
+    "DSL-Solver": 0,
+    "SAS-Engine": 0,
+  },
+  targets: MODULE_TARGETS,
+  totalCount: 0,
+  totalTarget: TOTAL_DATASET_TARGET,
+};
+
 export function RaphaelCoreConsole({
   open,
   onClose,
   isTh,
   snapshot,
 }: RaphaelCoreConsoleProps) {
+  const [datasetStats, setDatasetStats] =
+    useState<DatasetStatsPayload>(FALLBACK_STATS);
+
+  // Sync live public aggregate counts from /api/workspace/stats whenever opened
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/workspace/stats", { cache: "no-store" });
+        if (!res.ok) return;
+        const payload = (await res.json()) as DatasetStatsPayload;
+        if (active && payload && payload.counts) {
+          setDatasetStats(payload);
+        }
+      } catch {
+        // gracefully retain fallback counts if offline
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
   if (!open) return null;
 
   const isThinking = snapshot.state === "THINKING";
+  const readinessPct = Math.min(
+    100,
+    Math.round(
+      (datasetStats.totalCount / Math.max(1, datasetStats.totalTarget)) * 1000
+    ) / 10
+  );
 
   return (
     <aside
       aria-label="Raphael Core Consciousness Console"
-      className="pointer-events-auto fixed right-4 top-16 z-40 flex max-h-[calc(100vh-148px)] w-[350px] flex-col overflow-y-auto border border-white/25 bg-black/88 p-4 shadow-[0_0_50px_rgba(0,0,0,0.85)] backdrop-blur-md sm:right-6 sm:w-[390px]"
+      className="pointer-events-auto fixed right-4 top-16 z-40 flex max-h-[calc(100vh-148px)] w-[350px] flex-col overflow-y-auto border border-white/25 bg-black/88 p-4 shadow-[0_0_50px_rgba(0,0,0,0.85)] backdrop-blur-md sm:right-6 sm:w-[395px]"
     >
       {/* Tech Corner Brackets */}
       <span className="pointer-events-none absolute -left-[1px] -top-[1px] h-2 w-2 border-l border-t border-white" />
@@ -241,7 +290,61 @@ export function RaphaelCoreConsole({
         </div>
       </div>
 
-      {/* SECTION 3: Core Telemetry */}
+      {/* SECTION 3: Training Dataset Readiness (Synced Live from /api/workspace/stats) */}
+      <div className="mt-3.5 border-b border-white/15 pb-3.5">
+        <div className="flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.16em]">
+          <span className="inline-flex items-center gap-1.5 text-[#D4D4D8]">
+            <Database className="h-3 w-3 text-white" />
+            <span>
+              {isTh ? "ความพร้อมข้อมูลฝึกสอน" : "TRAINING DATASET READINESS"}
+            </span>
+          </span>
+          <span className="text-white tabular-nums">
+            {datasetStats.totalCount}/{datasetStats.totalTarget} ({readinessPct}%)
+          </span>
+        </div>
+
+        {/* Total Dataset Bar */}
+        <div className="mt-1.5 h-1.5 w-full bg-[#18181B]">
+          <div
+            className="h-full bg-white transition-all duration-500"
+            style={{ width: `${readinessPct}%` }}
+          />
+        </div>
+
+        {/* Per-Module Mini Progress Bars */}
+        <div className="mt-2.5 grid grid-cols-2 gap-2 font-mono text-[8.5px]">
+          {DATASET_MODULES.map((mod) => {
+            const count = datasetStats.counts[mod] ?? 0;
+            const target = datasetStats.targets[mod] ?? MODULE_TARGETS[mod];
+            const pct = Math.min(
+              100,
+              Math.round((count / Math.max(1, target)) * 100)
+            );
+            return (
+              <div
+                key={`console-ds-${mod}`}
+                className="border border-white/10 bg-[#070709] p-1.5"
+              >
+                <div className="flex items-center justify-between text-[#A1A1AA]">
+                  <span className="truncate text-[#E4E4E7]">{mod}</span>
+                  <span className="shrink-0 tabular-nums">
+                    {count}/{target}
+                  </span>
+                </div>
+                <div className="mt-1 h-1 w-full bg-[#18181B]">
+                  <div
+                    className="h-full bg-[#D4D4D8] transition-all duration-500"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* SECTION 4: Core Telemetry */}
       <div className="mt-3.5">
         <div className="font-mono text-[9px] uppercase tracking-[0.18em] text-[#71717A]">
           {isTh ? "ค่าพารามิเตอร์แกนกลางเรียลไทม์" : "CORE TELEMETRY READOUT"}

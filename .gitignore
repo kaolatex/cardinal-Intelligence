@@ -13,7 +13,13 @@ interface/out/
 interface/build/
 *.tsbuildinfo
 interface/next-env.d.ts
+.env
+.env.local
 .env*.local
+interface/.env
+interface/.env.local
+interface/.env*.local
+!interface/.env.example
 
 # OS
 .DS_Store

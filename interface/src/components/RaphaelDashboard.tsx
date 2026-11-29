@@ -238,10 +238,22 @@ export function RaphaelDashboard() {
               <Terminal className="h-3.5 w-3.5 text-[#A1A1AA]" />
               <span className="text-[#D4D4D8]">RAPHAEL INTELLIGENCE · RC-1 INTERFACE</span>
             </div>
-            <div className="flex items-center gap-4">
-              <span>NODE-TARGETED FUNNEL · 60FPS</span>
-              <span>·</span>
-              <span>BUILD v0.2.6</span>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[#71717A]">
+              <a href="#top" className="transition-colors hover:text-[#D4D4D8]">
+                {isTh ? "ข้อกำหนดการใช้งาน" : "Terms of Service"}
+              </a>
+              <span className="text-[#27272A]">·</span>
+              <a href="#top" className="transition-colors hover:text-[#D4D4D8]">
+                {isTh ? "ความเป็นส่วนตัว" : "Privacy"}
+              </a>
+              <span className="text-[#27272A]">·</span>
+              <Link
+                href="/workspace"
+                className="text-[#8A8A8A] transition-colors hover:text-white"
+              >
+                {isTh ? "ห้องทำงานของ kaolatex" : "kaolatex's Workspace"}
+              </Link>
             </div>
           </div>
         </footer>
