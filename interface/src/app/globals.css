@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: #050505;
+  --color-surface: #0A0A0A;
+  --color-border: #1F1F1F;
+  --color-foreground: #F5F5F5;
+  --color-silver: #A1A1AA;
+  --color-muted: #525252;
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --bg-obsidian: #050505;
+  --border-hairline: #1F1F1F;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #050505;
+  color: #F5F5F5;
+}
+
+body {
+  background-color: #050505;
+  font-family: var(--font-sans);
+}
+
+/* Subtle technical dot-grid background utility */
+.bg-mono-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* Hairline border glow on active telemetry nodes */
+.node-glow {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.85),
+    0 0 28px rgba(255, 255, 255, 0.16),
+    inset 0 0 18px rgba(255, 255, 255, 0.06);
+}
+
+/* Custom monochrome scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #050505;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1F1F1F;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3F3F46;
+}
