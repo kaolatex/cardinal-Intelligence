@@ -51,8 +51,8 @@ const BLUEPRINT_MODULES = [
 
 const PHASE_SEGMENTS = [
   { code: "P1", status: "DONE", pct: 100 },
-  { code: "P2", status: "ACTIVE", pct: 88 },
-  { code: "P3", status: "NEXT", pct: 18 },
+  { code: "P2", status: "DONE", pct: 100 },
+  { code: "P3", status: "ACTIVE", pct: 55 },
   { code: "P4", status: "PLANNED", pct: 0 },
   { code: "P5", status: "VISION", pct: 0 },
 ];
@@ -165,7 +165,7 @@ export function RaphaelCoreConsole({
           </div>
           <span className="inline-flex items-center gap-1.5 border border-white bg-white px-2 py-0.5 font-mono text-[9.5px] font-semibold tracking-[0.12em] text-[#050505]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#050505] animate-pulse" />
-            PHASE 02: ACTIVE
+            PHASE 03: ACTIVE
           </span>
         </div>
 
@@ -175,7 +175,7 @@ export function RaphaelCoreConsole({
             <span>
               {isTh ? "ความคืบหน้ารวม 5 เฟส" : "5-PHASE MASTER EVOLUTION"}
             </span>
-            <span className="text-white tabular-nums">41.2%</span>
+            <span className="text-white tabular-nums">51.0%</span>
           </div>
           <div className="mt-1.5 grid grid-cols-5 gap-1">
             {PHASE_SEGMENTS.map((seg) => (

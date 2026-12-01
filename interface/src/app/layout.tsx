@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, JetBrains_Mono, Noto_Sans_Thai } from "next/font/google";
 import "./globals.css";
 import { LanguageProvider } from "@/context/LanguageContext";
+import { RaphaelChatWidget } from "@/components/RaphaelChatWidget";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -38,7 +39,10 @@ export default function RootLayout({
       className={`${inter.variable} ${notoSansThai.variable} ${jetbrainsMono.variable} dark`}
     >
       <body className="bg-[#050505] text-[#F5F5F5] antialiased selection:bg-white selection:text-[#050505] overflow-x-hidden">
-        <LanguageProvider>{children}</LanguageProvider>
+        <LanguageProvider>
+          {children}
+          <RaphaelChatWidget />
+        </LanguageProvider>
       </body>
     </html>
   );

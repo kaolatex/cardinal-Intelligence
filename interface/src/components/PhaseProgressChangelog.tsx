@@ -6,7 +6,7 @@ import { Check, CircleDot, Compass, Sparkles, Clock, ArrowUpRight } from "lucide
 import { useLanguage } from "@/context/LanguageContext";
 import { TargetNodeId, useNodeTargets } from "@/context/NodeTargetContext";
 
-type PhaseBadgeStatus = "DONE" | "ACTIVE" | "NEXT" | "PLANNED" | "VISION";
+type PhaseBadgeStatus = "COMPLETED" | "ACTIVE" | "NEXT" | "PLANNED" | "VISION";
 
 interface PhaseItem {
   targetId: TargetNodeId;
@@ -26,7 +26,7 @@ const PHASES: PhaseItem[] = [
     phase: "PHASE 01",
     titleEn: "Core Perception & Memory",
     titleTh: "ระบบรับรู้และแกนความจำหลัก",
-    status: "DONE",
+    status: "COMPLETED",
     progress: 100,
     summaryEn:
       "Established the 384-D multilingual latent pipeline uniting PRG-Engine resonance gating, PIM-Core Dynamic EMA goal locking, and AIC-Daemon expectation synthesis.",
@@ -55,12 +55,12 @@ const PHASES: PhaseItem[] = [
     phase: "PHASE 02",
     titleEn: "Dialectic Mind & 3D Cortex",
     titleTh: "จิตวิภาษวิธีและกระดานสมอง 3 มิติ",
-    status: "ACTIVE",
-    progress: 88,
+    status: "COMPLETED",
+    progress: 100,
     summaryEn:
-      "Upgraded RC-1 with the Proposer ↔ Arbiter Dialectic Synthesis Loop (DSL-Solver) and a 4,000+ tract Cinematic 3D WebGL Neural Connectome on /cortex.",
+      "Completed RC-1 with the Proposer ↔ Arbiter Dialectic Synthesis Loop (DSL-Solver), trained bilingual weights, and a 4,200+ tract Cinematic 3D WebGL Connectome on /cortex.",
     summaryTh:
-      "อัปเกรดสมองด้วยโมดูลคิดวิเคราะห์ DSL-Solver (Proposer ↔ Arbiter) พร้อมกระดานโครงข่ายประสาท 3D WebGL กว่า 4,000+ เส้นใยบนหน้า /cortex",
+      "พัฒนาโมดูลคิดวิเคราะห์ DSL-Solver (Proposer ↔ Arbiter), เทรนน้ำหนักสองภาษา และกระดานโครงข่ายประสาท 3D WebGL กว่า 4,200+ เส้นใยบนหน้า /cortex เสร็จสมบูรณ์",
     milestones: [
       {
         labelEn: "DSL-Solver: Proposer ↔ Arbiter Loop (E < 0.15 Gate)",
@@ -84,26 +84,37 @@ const PHASES: PhaseItem[] = [
     phase: "PHASE 03",
     titleEn: "Live Nerve Link & Verbal Humanity",
     titleTh: "สายประสาทสดและสมองส่วนภาษา/อารมณ์",
-    status: "NEXT",
-    progress: 18,
+    status: "ACTIVE",
+    progress: 55,
     summaryEn:
-      "Bridging the live Python PyTorch brain into 3D via FastAPI WebSocket while adding ALS-Core affect, ToM-Sensor empathy, and BROCA-BRIDGE verbal fluency.",
+      "Actively linking the Python FastAPI Live Nerve server and modular ToM → DSL → BROCA pipeline with the draggable RAPHAEL // LINK chat, 3D /cortex pulses, and /workspace dataset feeder.",
     summaryTh:
-      "เชื่อมสมอง Python จริงเข้าสู่ฉาก 3D แบบสดผ่าน FastAPI WebSocket พร้อมเพิ่ม ALS-Core, ToM-Sensor และ BROCA-BRIDGE เพื่อสนทนาภาษามนุษย์ได้จริง",
+      "กำลังพัฒนาสายประสาทสดเชื่อม FastAPI Server และท่อประมวลผล ToM → DSL → BROCA เข้ากับหน้าต่างแชท RAPHAEL // LINK แบบลากได้ คลื่นสมอง 3D /cortex และระบบป้อนข้อมูล /workspace",
     milestones: [
       {
-        labelEn: "FastAPI WebSocket Live Bridge (rc1 Python ↔ 3D /cortex)",
-        labelTh: "เชื่อมต่อ FastAPI WebSocket ส่งสัญญาณสมองจริงเข้าสู่ 3D",
-        done: false,
+        labelEn:
+          "FastAPI Live Nerve Server (rc1/server.py) & Modular Pipeline (ToM-Sensor → DSL-Solver → BROCA-BRIDGE)",
+        labelTh:
+          "FastAPI Live Nerve Server (rc1/server.py) และ Modular Pipeline (ToM-Sensor → DSL-Solver → BROCA-BRIDGE)",
+        done: true,
       },
       {
-        labelEn: "ALS-Core & ToM-Sensor: Affective & Empathy Modulation",
-        labelTh: "ALS-Core & ToM-Sensor: ระบบจำลองสภาวะอารมณ์และเข้าใจคู่สนทนา",
-        done: false,
+        labelEn:
+          "Draggable RAPHAEL // LINK Chat Interface Linked to 3D /cortex Pulses",
+        labelTh:
+          "หน้าต่างแชท RAPHAEL // LINK แบบลากได้ เชื่อมต่อคลื่นสมอง 3D /cortex",
+        done: true,
       },
       {
-        labelEn: "BROCA-BRIDGE: 384-D Latent Thought → Natural TH/EN Speech",
-        labelTh: "BROCA-BRIDGE: แปลเวกเตอร์ความคิด 384-D เป็นประโยคไทย/อังกฤษ",
+        labelEn: "/workspace Dataset Feeder & .jsonl Loader Ready (4 Modules)",
+        labelTh: "ระบบ /workspace Dataset Feeder และ .jsonl Loader พร้อมใช้งาน",
+        done: true,
+      },
+      {
+        labelEn:
+          "Full Neural Fine-Tuning for ALS-Core, ToM-Sensor & BROCA-BRIDGE",
+        labelTh:
+          "เทรนน้ำหนักโมเดลเชิงลึกสำหรับ ALS-Core, ToM-Sensor และ BROCA-BRIDGE",
         done: false,
       },
     ],
@@ -180,6 +191,17 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "v0.3.2",
+    phase: "PHASE 03",
+    tag: "LIVE NERVE",
+    titleEn: "FastAPI Live Nerve Server, Modular Phase 3 Pipeline & Draggable RAPHAEL // LINK",
+    titleTh: "เปิดใช้งาน FastAPI Live Nerve Server, ท่อประมวลผล Phase 3 และแชท RAPHAEL // LINK แบบลากได้",
+    detailsEn:
+      "Launched rc1/server.py (/health & /chat), rc1/phase3_pipeline.py (ToM-Sensor → DSL-Solver → BROCA-BRIDGE), rc1/dataset_loader.py (.jsonl), /workspace feeder, and draggable 3D-pulse-linked chat.",
+    detailsTh:
+      "เปิดตัว rc1/server.py (/health และ /chat), rc1/phase3_pipeline.py (ToM-Sensor → DSL-Solver → BROCA-BRIDGE), rc1/dataset_loader.py (.jsonl), ระบบ /workspace และหน้าต่างแชทลากได้เชื่อมคลื่น 3D",
+  },
+  {
     version: "v0.3.0",
     phase: "PHASE 02",
     tag: "MASTER BLUEPRINT",
@@ -239,7 +261,7 @@ export function PhaseProgressChangelog() {
 
   const renderStatusIcon = (status: PhaseBadgeStatus) => {
     switch (status) {
-      case "DONE":
+      case "COMPLETED":
         return <Check className="h-3 w-3" />;
       case "ACTIVE":
         return <CircleDot className="h-3 w-3" />;
@@ -252,20 +274,35 @@ export function PhaseProgressChangelog() {
     }
   };
 
+  const renderStatusLabel = (status: PhaseBadgeStatus) => {
+    switch (status) {
+      case "COMPLETED":
+        return isTh ? "เสร็จสมบูรณ์ · COMPLETED" : "COMPLETED";
+      case "ACTIVE":
+        return isTh ? "กำลังดำเนินการ · ACTIVE" : "ACTIVE / IN PROGRESS";
+      case "NEXT":
+        return isTh ? "ถัดไป · NEXT" : "NEXT";
+      case "PLANNED":
+        return isTh ? "วางแผน · PLANNED" : "PLANNED";
+      case "VISION":
+        return isTh ? "วิสัยทัศน์ · VISION" : "VISION";
+    }
+  };
+
   return (
     <div className="relative z-20 space-y-12">
       {/* 5-Phase Master Blueprint Grid:
-          Solid bright borders for DONE / ACTIVE vs Thin/Dashed blueprint borders for NEXT / PLANNED / VISION */}
+          Solid bright borders for COMPLETED / ACTIVE vs Thin/Dashed blueprint borders for NEXT / PLANNED / VISION */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-6">
         {PHASES.map((item, idx) => {
-          const isDone = item.status === "DONE";
+          const isDone = item.status === "COMPLETED";
           const isActive = item.status === "ACTIVE";
           const isOnlineOrActive = isDone || isActive;
           const isFocused =
             hoveredTarget === item.targetId || selectedTarget === item.targetId;
 
-          // Top row: Phase 01 & Phase 02 span 3 cols each (prominent online/active modules);
-          // Bottom row: Phase 03, 04, 05 span 2 cols each (upcoming blueprint triad)
+          // Top row: Phase 01 & Phase 02 span 3 cols each (completed foundation);
+          // Bottom row: Phase 03 (active) & Phase 04, 05 span 2 cols each
           const colSpanClass = idx < 2 ? "lg:col-span-3" : "lg:col-span-2";
 
           const borderStyleClass = isActive
@@ -304,7 +341,7 @@ export function PhaseProgressChangelog() {
                   </span>
 
                   <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em] ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] ${
                       isActive
                         ? "border border-white bg-white text-[#050505] font-semibold"
                         : isDone
@@ -313,7 +350,7 @@ export function PhaseProgressChangelog() {
                     }`}
                   >
                     {renderStatusIcon(item.status)}
-                    {item.status}
+                    {renderStatusLabel(item.status)}
                   </span>
                 </div>
 

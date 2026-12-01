@@ -84,7 +84,7 @@ export function SiteHeader() {
 
           <div className="hidden items-center gap-2 border border-[#1F1F1F] bg-[#0A0A0A] px-3 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-[#D4D4D8] sm:flex">
             <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-            <span>PHASE 02</span>
+            <span>{isTh ? "PHASE 03 · กำลังดำเนินการ" : "PHASE 03 · ACTIVE"}</span>
           </div>
         </div>
       </div>

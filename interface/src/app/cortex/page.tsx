@@ -22,6 +22,10 @@ import {
   CoreMindSnapshot,
   RaphaelCoreConsole,
 } from "@/components/RaphaelCoreConsole";
+import {
+  RAPHAEL_CORTEX_PULSE_EVENT,
+  RaphaelCortexPulseDetail,
+} from "@/lib/raphaelChatTypes";
 
 type ModuleKey =
   | "overview"
@@ -1704,6 +1708,19 @@ export default function CortexPage() {
     triggerOverdriveCascade(text || "COGNITIVE_PROBE");
     setProbeInput("");
   };
+
+  // Listen for RAPHAEL // LINK chat widget pulses to fire 3D HDR Plasma Shockwave
+  useEffect(() => {
+    const onChatPulse = (evt: Event) => {
+      const customEvt = evt as CustomEvent<RaphaelCortexPulseDetail>;
+      const msg = customEvt.detail?.message?.trim() || "CHAT_LINK_PULSE";
+      triggerOverdriveCascade(msg);
+    };
+    window.addEventListener(RAPHAEL_CORTEX_PULSE_EVENT, onChatPulse);
+    return () => {
+      window.removeEventListener(RAPHAEL_CORTEX_PULSE_EVENT, onChatPulse);
+    };
+  }, [triggerOverdriveCascade]);
 
   // Periodically sync live active surge count into Raphael Core Console ONLY when Console is open
   useEffect(() => {
