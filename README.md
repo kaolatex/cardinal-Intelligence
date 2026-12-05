@@ -50,6 +50,29 @@ flowchart LR
     AIC --> AIC_OUT
 ```
 
+### รายละเอียดโมดูลสมองทั้ง 5 ส่วน
+
+1. **`PRGEngine` (`rc1/prg_engine.py`)** — *Predictive Resonance Gate*
+   - เปรียบเทียบเวกเตอร์อินพุต $x_t$ กับเวกเตอร์ความคาดหวัง $e_t$ (384 มิติ) ด้วย Cosine Similarity เพื่อคำนวณค่า Surprise Entropy และ Resonance:
+     $$s_t = 1 - \text{clamp}\big(\cos(x_t, e_t),\, 0,\, 1\big), \quad \text{Resonance} = (1 - s_t) \times 100\%$$
+   - แบ่งโหมดการทำงานเป็น `FAST_PATH` (ข้อมูลสอดคล้องความคาดหวัง) และ `DEEP_PATH` (เมื่อ $s_t$ สูงกว่า `gate_threshold` ต้องส่งให้ระบบวิภาษวิธีตรวจสอบเชิงลึก)
+
+2. **`PIMCore` (`rc1/pim_core.py`)** — *Persistent Intent Manifold*
+   - รักษาเวกเตอร์เจตนาหลัก $M_t \in S^{383}$ บน 384-d Unit Hypersphere ด้วย Dynamic EMA ที่ปรับอัตราการเรียนรู้ตามระดับความประหลาดใจ (Intent Lock):
+     $$M_t = \text{Normalize}\big((1 - \alpha_t) M_{t-1} + \alpha_t x_t\big), \quad \alpha_t = \alpha_{\min} + (\alpha_{\text{base}} - \alpha_{\min})(1 - s_t)^{\gamma}$$
+   - เมื่อผู้ใช้ออกนอกเรื่อง ($s_t$ สูง) ค่า $\alpha_t$ จะลดลงเข้าใกล้ $\alpha_{\min}$ ทำให้เจตนาหลักไม่แกว่งหรือถูกเบี่ยงเบน (`LOCKED` vs `UPDATING`)
+
+3. **`DSLSolver` (`rc1/dsl_solver.py`)** — *Dialectical Self-Correction Loop*
+   - ระบบกลั่นกรองความคิดแบบ `ProposerNetwork` ↔ `ArbiterNetwork` สูงสุด 8 รอบ (`max_dsl_iterations`) ใช้น้ำหนัก `rc1/weights/dsl_phase2.pt`
+   - คำนวณพลังงานความขัดแย้งเชิงตรรกะ (`logic_energy`) ในแต่ละรอบ และหยุดเมื่อ `logic_energy < 0.15` (`CONVERGED`) หรือค่าพลังงานนิ่งต่อเนื่อง 2 รอบ (`PLATEAU`)
+
+4. **`BROCA-BRIDGE 7B` (`rc1/broca_client.py`, `rc1/api_server.py`)** — *Language Generation Cortex*
+   - เชื่อมแกนสมอง PyTorch RC-1 เข้ากับโมเดลภาษาไทยที่ผ่านการ Fine-tune (`openthaigpt/openthaigpt1.5-7b-instruct` รูปแบบ `Q4_K_M` GGUF ผ่าน Ollama รุ่น `raphael-broca`)
+   - ให้บริการผ่าน FastAPI SSE Streaming (`/api/cortex/stream`) พร้อม Live Parameter Tuners (`gate_threshold`, `max_dsl_iterations`, `surprise_lock_threshold`) สำหรับปรับจูนแบบเรียลไทม์จากหน้า `/cortex`
+
+5. **`AICDaemon` (`rc1/aic_daemon.py`)** — *Autonomous Idle Cortex*
+   - ทำงานหลังจบแต่ละเทิร์นเพื่อสังเคราะห์เวกเตอร์ความคาดหวังสำหรับเทิร์นถัดไป `expectation_vector` ($e_{t+1}$, 384 มิติ) จากสถานะของ `PIMCore` และผลลัพธ์ของ `DSLSolver` แล้วส่งย้อนกลับเข้า `PRGEngine`
+
 ---
 
 ## โครงสร้างโปรเจกต์ (Project Structure)
@@ -103,6 +126,14 @@ Copy-Item .env.example .env
 ```
 
 *(หากต้องการรันเฉพาะ Terminal CLI ใช้ `.\.venv\Scripts\python.exe rc1/main.py`)*
+
+#### คำสั่งพิเศษในโหมด Terminal CLI (`rc1/main.py`)
+
+| คำสั่ง | ความหมายและการทำงาน |
+| :--- | :--- |
+| `/status` | แสดงสถานะเวกเตอร์ล่าสุดของ `PIMCore`, `AICDaemon` และจำนวนเทิร์น |
+| `/reset` | ล้างสถานะความจำของ `PIMCore` และ `AICDaemon` เพื่อเริ่มบทสนทนาใหม่ |
+| `/exit` | ออกจากโปรแกรม |
 
 ### 2. เชื่อมต่อ BROCA-BRIDGE 7B ผ่าน Ollama (Windows)
 
