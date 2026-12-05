@@ -2,11 +2,11 @@
 
 import React from "react";
 import { motion } from "framer-motion";
-import { Check, CircleDot, Compass, Sparkles, Clock, ArrowUpRight } from "lucide-react";
+import { Check, CircleDot, Clock, ArrowUpRight } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import { TargetNodeId, useNodeTargets } from "@/context/NodeTargetContext";
 
-type PhaseBadgeStatus = "DONE" | "ACTIVE" | "NEXT" | "PLANNED" | "VISION";
+type PhaseBadgeStatus = "COMPLETED" | "IN PROGRESS" | "PLANNED";
 
 interface PhaseItem {
   targetId: TargetNodeId;
@@ -24,14 +24,14 @@ const PHASES: PhaseItem[] = [
   {
     targetId: "phase-1",
     phase: "PHASE 01",
-    titleEn: "Core Perception & Memory",
-    titleTh: "ระบบรับรู้และแกนความจำหลัก",
-    status: "DONE",
+    titleEn: "RC-1 Core: PRG, PIM, AIC",
+    titleTh: "RC-1 Core: PRG, PIM, AIC",
+    status: "COMPLETED",
     progress: 100,
     summaryEn:
       "Established the 384-D multilingual latent pipeline uniting PRG-Engine resonance gating, PIM-Core Dynamic EMA goal locking, and AIC-Daemon expectation synthesis.",
     summaryTh:
-      "วางรากฐานสมอง 384 มิติครบวงจร: PRG-Engine ตรวจจับความสอดคล้อง, PIM-Core ล็อกเป้าหมายหลักด้วย Dynamic EMA และ AIC-Daemon คาดการณ์ล่วงหน้า",
+      "วางรากฐานสถาปัตยกรรม RC-1 (Raphael Core 1) ครบวงจร: PRG-Engine ตรวจจับความสอดคล้อง, PIM-Core ล็อกเป้าหมายหลักด้วย Dynamic EMA และ AIC-Daemon คาดการณ์ล่วงหน้า",
     milestones: [
       {
         labelEn: "PRG-Engine: 384-D Cosine Resonance & Surprise Entropy",
@@ -53,14 +53,14 @@ const PHASES: PhaseItem[] = [
   {
     targetId: "phase-2",
     phase: "PHASE 02",
-    titleEn: "Dialectic Mind & 3D Cortex",
-    titleTh: "จิตวิภาษวิธีและกระดานสมอง 3 มิติ",
-    status: "ACTIVE",
-    progress: 88,
+    titleEn: "DSL-Solver: Proposer ↔ Arbiter",
+    titleTh: "DSL-Solver: Proposer ↔ Arbiter",
+    status: "COMPLETED",
+    progress: 100,
     summaryEn:
-      "Upgraded RC-1 with the Proposer ↔ Arbiter Dialectic Synthesis Loop (DSL-Solver) and a 4,000+ tract Cinematic 3D WebGL Neural Connectome on /cortex.",
+      "Completed the Proposer ↔ Arbiter Dialectic Synthesis Loop (DSL-Solver), trained bilingual checkpoint dsl_phase2.pt, and shipped the 4,200+ tract 3D WebGL Neural Connectome on /cortex.",
     summaryTh:
-      "อัปเกรดสมองด้วยโมดูลคิดวิเคราะห์ DSL-Solver (Proposer ↔ Arbiter) พร้อมกระดานโครงข่ายประสาท 3D WebGL กว่า 4,000+ เส้นใยบนหน้า /cortex",
+      "พัฒนาโมดูลคิดวิเคราะห์ DSL-Solver (Proposer ↔ Arbiter) พร้อมเทรนเช็กพอยต์ dsl_phase2.pt และกระดานโครงข่ายประสาท 3D WebGL บนหน้า /cortex เสร็จสมบูรณ์",
     milestones: [
       {
         labelEn: "DSL-Solver: Proposer ↔ Arbiter Loop (E < 0.15 Gate)",
@@ -82,28 +82,28 @@ const PHASES: PhaseItem[] = [
   {
     targetId: "phase-3",
     phase: "PHASE 03",
-    titleEn: "Live Nerve Link & Verbal Humanity",
-    titleTh: "สายประสาทสดและสมองส่วนภาษา/อารมณ์",
-    status: "NEXT",
-    progress: 18,
+    titleEn: "BROCA-BRIDGE 7B & Interface",
+    titleTh: "BROCA-BRIDGE 7B และ Interface",
+    status: "IN PROGRESS",
+    progress: 55,
     summaryEn:
-      "Bridging the live Python PyTorch brain into 3D via FastAPI WebSocket while adding ALS-Core affect, ToM-Sensor empathy, and BROCA-BRIDGE verbal fluency.",
+      "Connecting the BROCA-BRIDGE 7B GGUF language cortex (via Ollama + FastAPI SSE streaming) with the Cardinal Intelligence web interface, /cortex telemetry, and /workspace dataset feeder.",
     summaryTh:
-      "เชื่อมสมอง Python จริงเข้าสู่ฉาก 3D แบบสดผ่าน FastAPI WebSocket พร้อมเพิ่ม ALS-Core, ToM-Sensor และ BROCA-BRIDGE เพื่อสนทนาภาษามนุษย์ได้จริง",
+      "กำลังเชื่อมต่อสมองส่วนภาษา BROCA-BRIDGE 7B (ผ่าน Ollama + FastAPI SSE Streaming) เข้ากับหน้าเว็บ Cardinal Intelligence, กระดาน /cortex และระบบป้อน Dataset /workspace",
     milestones: [
       {
-        labelEn: "FastAPI WebSocket Live Bridge (rc1 Python ↔ 3D /cortex)",
-        labelTh: "เชื่อมต่อ FastAPI WebSocket ส่งสัญญาณสมองจริงเข้าสู่ 3D",
-        done: false,
+        labelEn: "FastAPI Server + Ollama BROCA-BRIDGE 7B SSE Streaming",
+        labelTh: "FastAPI Server เชื่อมต่อ Ollama BROCA-BRIDGE 7B แบบ SSE Streaming",
+        done: true,
       },
       {
-        labelEn: "ALS-Core & ToM-Sensor: Affective & Empathy Modulation",
-        labelTh: "ALS-Core & ToM-Sensor: ระบบจำลองสภาวะอารมณ์และเข้าใจคู่สนทนา",
-        done: false,
+        labelEn: "Cardinal Intelligence Web Interface & Dataset Feeder (/workspace)",
+        labelTh: "หน้าเว็บ Cardinal Intelligence และระบบป้อนข้อมูล /workspace",
+        done: true,
       },
       {
-        labelEn: "BROCA-BRIDGE: 384-D Latent Thought → Natural TH/EN Speech",
-        labelTh: "BROCA-BRIDGE: แปลเวกเตอร์ความคิด 384-D เป็นประโยคไทย/อังกฤษ",
+        labelEn: "Full Live BROCA-BRIDGE 7B Dialogue & Real-Time Cortex Sync",
+        labelTh: "เชื่อมต่อบทสนทนาสด BROCA-BRIDGE 7B กับหน้า 3D /cortex แบบเรียลไทม์",
         done: false,
       },
     ],
@@ -111,28 +111,28 @@ const PHASES: PhaseItem[] = [
   {
     targetId: "phase-4",
     phase: "PHASE 04",
-    titleEn: "Subconscious & Dreaming",
-    titleTh: "จิตใต้สำนึกและโหมดหลับฝันจัดความจำ",
+    titleEn: "SLLM Pipeline",
+    titleTh: "SLLM Pipeline (สายการผลิตโมเดลขนาดเล็ก)",
     status: "PLANNED",
     progress: 0,
     summaryEn:
-      "Introducing SAS-Engine idle dreaming cycles and Ebbinghaus-Decay memory pruning to consolidate long-term experiences and spark novel latent associations.",
+      "Building an end-to-end Small Language Model (SLLM) curation, distillation, and fine-tuning pipeline powering lightweight Cardinal tiers such as Sage (Ultra-Light) and Great Sage.",
     summaryTh:
-      "พัฒนาระบบ SAS-Engine จำลองการหลับฝันยามว่าง (Idle) ร่วมกับ Ebbinghaus-Decay เพื่อจัดระเบียบความจำระยะยาวและสุ่มเชื่อมโยงแนวคิดใหม่",
+      "วางระบบ SLLM Pipeline ครบวงจรสำหรับคัดกรองข้อมูล กลั่นโมเดล (Distillation) และ Fine-tune เพื่อขับเคลื่อนรุ่นเบาอย่าง Sage (Ultra-Light) และ Great Sage",
     milestones: [
       {
-        labelEn: "SAS-Engine: Autonomous Idle Dreaming & Replay Consolidation",
-        labelTh: "SAS-Engine: โหมดหลับฝันจัดเรียงความจำและสังเคราะห์ไอเดียยามว่าง",
+        labelEn: "Automated Dataset Verification & Curation Pipeline from /workspace",
+        labelTh: "ระบบคัดกรองและตรวจสอบคุณภาพ Dataset อัตโนมัติจาก /workspace",
         done: false,
       },
       {
-        labelEn: "Ebbinghaus-Decay: Biological Forgetting & Salience Retention",
-        labelTh: "Ebbinghaus-Decay: คัดกรองความจำตามความสำคัญและลดทอนสิ่งไม่จำเป็น",
+        labelEn: "LoRA / QLoRA Distillation for Sage 1.0 & Sage 3.8 Ultra-Light",
+        labelTh: "เทรนและกลั่นโมเดลขนาดเบาสำหรับ Sage 1.0 และ Sage 3.8 (Ultra-Light)",
         done: false,
       },
       {
-        labelEn: "Persistent Episodic Vector Vault Across Sessions",
-        labelTh: "คลังความจำเหตุการณ์ต่อเนื่องข้ามเซสชันการสนทนา",
+        labelEn: "Quantized GGUF Packaging & Automated Benchmark Evaluation",
+        labelTh: "แปลงไฟล์ GGUF แบบ Quantized และรันชุดทดสอบมาตรฐานอัตโนมัติ",
         done: false,
       },
     ],
@@ -140,28 +140,28 @@ const PHASES: PhaseItem[] = [
   {
     targetId: "phase-5",
     phase: "PHASE 05",
-    titleEn: "Autonomous Agency & Voice",
-    titleTh: "เอเจนต์ปฏิบัติการอิสระและเสียงตามอารมณ์",
-    status: "VISION",
+    titleEn: "Autonomous Self-Learning Loop",
+    titleTh: "Autonomous Self-Learning Loop",
+    status: "PLANNED",
     progress: 0,
     summaryEn:
-      "Empowering Raphael with an Action Cortex capable of real-world tool execution, autonomous research, and affect-modulated low-latency voice interaction.",
+      "Closing the cognitive loop with autonomous self-evaluation, episodic memory consolidation, and continuous self-improvement toward the Ciel (Flagship) AGI horizon.",
     summaryTh:
-      "ยกระดับสู่ Action Cortex ที่สั่งรันงานจริง ค้นคว้าข้อมูลอัตโนมัติ พร้อมระบบเสียงพูดโต้ตอบที่แปรผันโทนเสียงตามสภาวะอารมณ์",
+      "ปิดวงจรการเรียนรู้ด้วยตนเองอย่างอิสระ: ประเมินผลลัพธ์ด้วยตนเอง จัดเรียงความจำระยะยาว และพัฒนาความสามารถต่อเนื่องมุ่งสู่ระดับสูงสุด Ciel (Flagship / AGI)",
     milestones: [
       {
-        labelEn: "Action Cortex: Sandboxed Code, Search & Tool Execution",
-        labelTh: "Action Cortex: ระบบสั่งรันเครื่องมือและค้นหาข้อมูลจริงอย่างปลอดภัย",
+        labelEn: "Self-Critique & Closed-Loop Experience Replay Memory",
+        labelTh: "ระบบประเมินคำตอบด้วยตนเองและทบทวนประสบการณ์อัตโนมัติ",
         done: false,
       },
       {
-        labelEn: "Affective Neural Voice Synthesis Synced with ALS-Core",
-        labelTh: "ระบบสังเคราะห์เสียงพูดโต้ตอบตามสภาวะอารมณ์จาก ALS-Core",
+        labelEn: "Continuous Preference & Reasoning Alignment Without Manual Re-seeding",
+        labelTh: "ปรับจูนตรรกะและบุคลิกต่อเนื่องจากปฏิสัมพันธ์จริงแบบอัตโนมัติ",
         done: false,
       },
       {
-        labelEn: "Closed-Loop Self-Directed Goal Planning & Verification",
-        labelTh: "การวางแผนและตรวจสอบผลลัพธ์ด้วยตนเองแบบครบวงจร",
+        labelEn: "Ciel Flagship Architecture: Autonomous Goal Planning & Agency",
+        labelTh: "สถาปัตยกรรมระดับสูงสุด Ciel: วางแผนเป้าหมายและปฏิบัติการอิสระ",
         done: false,
       },
     ],
@@ -179,6 +179,17 @@ interface ChangelogEntry {
 }
 
 const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "v0.4.0",
+    phase: "PHASE 03",
+    tag: "CARDINAL · BROCA",
+    titleEn: "Cardinal Intelligence Rebrand, 4-Tier Model Lineage & BROCA-BRIDGE 7B Server",
+    titleTh: "อัปเกรดแบรนด์ Cardinal Intelligence, รุ่นโมเดล 4 ระดับ และเซิร์ฟเวอร์ BROCA-BRIDGE 7B",
+    detailsEn:
+      "Unified platform branding under Cardinal Intelligence powered by RC-1 (Raphael Core 1), introduced Sage → Great Sage → Raphael → Ciel tiers, and connected FastAPI SSE streaming to Ollama BROCA-BRIDGE 7B.",
+    detailsTh:
+      "ปรับชื่อแพลตฟอร์มเป็น Cardinal Intelligence บนแกน RC-1 (Raphael Core 1), เพิ่มลำดับรุ่น Sage → Great Sage → Raphael → Ciel และเชื่อมต่อ FastAPI SSE กับ Ollama BROCA-BRIDGE 7B",
+  },
   {
     version: "v0.3.0",
     phase: "PHASE 02",
@@ -239,34 +250,30 @@ export function PhaseProgressChangelog() {
 
   const renderStatusIcon = (status: PhaseBadgeStatus) => {
     switch (status) {
-      case "DONE":
+      case "COMPLETED":
         return <Check className="h-3 w-3" />;
-      case "ACTIVE":
+      case "IN PROGRESS":
         return <CircleDot className="h-3 w-3" />;
-      case "NEXT":
-        return <Sparkles className="h-3 w-3" />;
       case "PLANNED":
         return <Clock className="h-3 w-3" />;
-      case "VISION":
-        return <Compass className="h-3 w-3" />;
     }
   };
 
   return (
     <div className="relative z-20 space-y-12">
       {/* 5-Phase Master Blueprint Grid:
-          Solid bright borders for DONE / ACTIVE vs Thin/Dashed blueprint borders for NEXT / PLANNED / VISION */}
+          Solid bright borders for COMPLETED / IN PROGRESS vs Thin/Dashed blueprint borders for PLANNED */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-6">
         {PHASES.map((item, idx) => {
-          const isDone = item.status === "DONE";
-          const isActive = item.status === "ACTIVE";
+          const isDone = item.status === "COMPLETED";
+          const isActive = item.status === "IN PROGRESS";
           const isOnlineOrActive = isDone || isActive;
           const isFocused =
             hoveredTarget === item.targetId || selectedTarget === item.targetId;
 
-          // Top row: Phase 01 & Phase 02 span 3 cols each (prominent online/active modules);
-          // Bottom row: Phase 03, 04, 05 span 2 cols each (upcoming blueprint triad)
-          const colSpanClass = idx < 2 ? "lg:col-span-3" : "lg:col-span-2";
+          // Top row: Phase 01, 02, 03 (2 cols each = 6 cols) — Completed & In Progress;
+          // Bottom row: Phase 04 & Phase 05 (3 cols each = 6 cols) — Planned roadmap
+          const colSpanClass = idx < 3 ? "lg:col-span-2" : "lg:col-span-3";
 
           const borderStyleClass = isActive
             ? "border border-white/75 bg-[#09090B]/92 shadow-[0_0_30px_rgba(255,255,255,0.06)]"

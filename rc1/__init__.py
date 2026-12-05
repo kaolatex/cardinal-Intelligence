@@ -1,6 +1,15 @@
-"""Raphael Intelligence — RC-1 (Phase 2) Cognitive Core Package."""
+"""Raphael Intelligence — RC-1 Cognitive Core & BROCA-BRIDGE Package."""
 
 from rc1.aic_daemon import AICDaemon, AICSynthesisResult
+from rc1.broca_client import (
+    BrocaBridgeClient,
+    BrocaConnectionError,
+    BrocaError,
+    BrocaGenerationError,
+    BrocaHealthStatus,
+    BrocaModelNotFoundError,
+    BrocaStreamChunk,
+)
 from rc1.dsl_solver import (
     ArbiterNetwork,
     DSLSolveResult,
@@ -21,4 +30,11 @@ __all__ = [
     "DSLSolveResult",
     "ProposerNetwork",
     "ArbiterNetwork",
+    "BrocaBridgeClient",
+    "BrocaHealthStatus",
+    "BrocaStreamChunk",
+    "BrocaError",
+    "BrocaConnectionError",
+    "BrocaModelNotFoundError",
+    "BrocaGenerationError",
 ]

@@ -5,6 +5,11 @@ __pycache__/
 *$py.class
 .pytest_cache/
 
+# Large local LLM weights (keep Modelfile.raphael tracked, ignore .gguf binaries)
+models/*.gguf
+models/*.bin
+models/*.safetensors
+
 # Node / Next.js / Vercel
 node_modules/
 **/node_modules/

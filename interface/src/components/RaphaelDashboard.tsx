@@ -10,6 +10,7 @@ import { SiteHeader } from "./SiteHeader";
 import { NeuralFunnelCanvas } from "./NeuralFunnelCanvas";
 import { ParticleConvergenceTunnel } from "./ParticleConvergenceTunnel";
 import { NeuralArchitectureGraph } from "./NeuralArchitectureGraph";
+import { CardinalModelTiers } from "./CardinalModelTiers";
 import { PhaseProgressChangelog } from "./PhaseProgressChangelog";
 
 const TELEMETRY_PILLARS = [
@@ -51,10 +52,10 @@ export function RaphaelDashboard() {
               className="max-w-3xl"
             >
               <div className="inline-flex items-center gap-2.5 border border-[#1F1F1F] bg-[#050505]/85 px-3.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.22em] text-[#A1A1AA] backdrop-blur-sm">
-                <span>RAPHAEL CORE 1</span>
+                <span>CARDINAL INTELLIGENCE</span>
                 <span className="text-[#3F3F46]">·</span>
                 <span className="text-white">
-                  {isTh ? "สถาปัตยกรรมสมองเชิงรู้คิด" : "COGNITIVE ARCHITECTURE"}
+                  {isTh ? "แกนสถาปัตยกรรม RC-1 (RAPHAEL CORE 1)" : "RC-1 (RAPHAEL CORE 1)"}
                 </span>
               </div>
 
@@ -80,20 +81,27 @@ export function RaphaelDashboard() {
                 {isTh ? (
                   <>
                     <strong className="font-medium text-white">
-                      Raphael Intelligence (RC-1)
+                      Cardinal Intelligence
                     </strong>{" "}
-                    คือต้นแบบสมอง AI เชิงรู้คิดบน Latent Space ขนาด 384 มิติ
-                    ผสานการทำงานของ PRG-Engine, PIM-Core, DSL-Solver (Proposer ↔ Arbiter)
-                    และ AIC-Daemon พร้อมระบบกรวยอนุภาคเชื่อมพิกัดโหนดจริง 60fps
+                    ขับเคลื่อนด้วยสถาปัตยกรรมแกนกลาง{" "}
+                    <strong className="font-medium text-white">
+                      RC-1 (Raphael Core 1)
+                    </strong>{" "}
+                    บน Latent Space ขนาด 384 มิติ ผสานการทำงานของ PRG-Engine, PIM-Core,
+                    DSL-Solver (Proposer ↔ Arbiter), AIC-Daemon และ BROCA-BRIDGE
                   </>
                 ) : (
                   <>
                     <strong className="font-medium text-white">
-                      Raphael Intelligence (RC-1)
+                      Cardinal Intelligence
                     </strong>{" "}
-                    is an autonomous cognitive prototype operating on a 384-dimensional unit
-                    hypersphere — uniting Predictive Resonance Gating, Dynamic EMA Intent
-                    Manifolds, and Proposer–Arbiter Dialectic Synthesis.
+                    is powered by{" "}
+                    <strong className="font-medium text-white">
+                      RC-1 (Raphael Core 1)
+                    </strong>{" "}
+                    — an autonomous cognitive architecture on a 384-dimensional unit
+                    hypersphere uniting Predictive Resonance Gating, Dynamic EMA Intent
+                    Manifolds, Proposer–Arbiter Dialectic Synthesis, and BROCA-BRIDGE.
                   </>
                 )}
               </p>
@@ -157,13 +165,36 @@ export function RaphaelDashboard() {
           </section>
 
           <section
+            id="models"
+            className="scroll-mt-20 border-t border-[#1F1F1F] py-20 sm:py-28"
+          >
+            <div className="mb-10 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+              <div>
+                <div className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#71717A]">
+                  02 / {isTh ? "ลำดับรุ่นโมเดลภายใต้ CARDINAL" : "CARDINAL MODEL LINEAGE"}
+                </div>
+                <h2 className="mt-2.5 text-2xl font-light tracking-tight text-white sm:text-4xl">
+                  {isTh ? "รุ่นโมเดล 4 ระดับของ Cardinal" : "Cardinal Model Tiers"}
+                </h2>
+              </div>
+              <p className="max-w-md text-sm leading-relaxed text-[#8A8A8A]">
+                {isTh
+                  ? "แบ่งระดับความสามารถเป็น 4 ขั้นภายใต้ระบบ Cardinal — ตั้งแต่รุ่นเบาเน้นความเร็วอย่าง Sage ไปจนถึงระดับสูงสุดอย่าง Ciel ที่มุ่งสู่ AGI"
+                  : "Four progressive intelligence tiers under Cardinal — scaling from ultra-light conversational speed in Sage to the AGI-oriented Ciel flagship."}
+              </p>
+            </div>
+
+            <CardinalModelTiers />
+          </section>
+
+          <section
             id="roadmap"
             className="scroll-mt-20 border-t border-[#1F1F1F] py-20 sm:py-28"
           >
             <div className="mb-10 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
               <div>
                 <div className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#71717A]">
-                  02 / {isTh ? "เส้นทางการพัฒนา" : "DEVELOPMENT TRAJECTORY"}
+                  03 / {isTh ? "เส้นทางการพัฒนา" : "DEVELOPMENT TRAJECTORY"}
                 </div>
                 <h2 className="mt-2.5 text-2xl font-light tracking-tight text-white sm:text-4xl">
                   {isTh ? "ความคืบหน้าแต่ละเฟสและ Changelog" : "Phase Progress & Changelog"}
@@ -185,7 +216,7 @@ export function RaphaelDashboard() {
           >
             <div className="mb-10">
               <div className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#71717A]">
-                03 / {isTh ? "สมการแกนกลาง" : "MATHEMATICAL KERNEL"}
+                04 / {isTh ? "สมการแกนกลาง" : "MATHEMATICAL KERNEL"}
               </div>
               <h2 className="mt-2.5 text-2xl font-light tracking-tight text-white sm:text-4xl">
                 {isTh ? "สมการหลักและเงื่อนไขการลู่เข้า" : "Core Equations & Runtime Invariants"}
@@ -234,9 +265,13 @@ export function RaphaelDashboard() {
 
         <footer className="relative z-20 border-t border-[#1F1F1F] bg-[#050505]/90">
           <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-5 py-8 font-mono text-[11px] text-[#66666D] sm:flex-row sm:items-center sm:px-8">
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <Terminal className="h-3.5 w-3.5 text-[#A1A1AA]" />
-              <span className="text-[#D4D4D8]">RAPHAEL INTELLIGENCE · RC-1 INTERFACE</span>
+              <span className="text-[#D4D4D8]">
+                CARDINAL INTELLIGENCE · RC-1 (RAPHAEL CORE 1)
+              </span>
+              <span className="text-[#27272A]">·</span>
+              <span className="text-[#8A8A8A]">kaolatex with raphael 2026</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[#71717A]">

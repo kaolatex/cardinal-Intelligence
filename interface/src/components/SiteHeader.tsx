@@ -19,7 +19,7 @@ export function SiteHeader() {
             <span className="h-1.5 w-1.5 bg-white" />
           </span>
           <span className="font-mono text-xs font-medium tracking-[0.22em] text-white">
-            RAPHAEL INTELLIGENCE
+            CARDINAL INTELLIGENCE
           </span>
           <span className="hidden border-l border-[#27272A] pl-3 font-mono text-[10px] tracking-[0.18em] text-[#71717A] sm:inline">
             RC-1
@@ -32,6 +32,12 @@ export function SiteHeader() {
             className="transition-colors hover:text-white"
           >
             {isTh ? "สถาปัตยกรรม" : "Architecture"}
+          </Link>
+          <Link
+            href={isCortex ? "/#models" : "#models"}
+            className="transition-colors hover:text-white"
+          >
+            {isTh ? "รุ่นโมเดล" : "Models"}
           </Link>
           <Link
             href={isCortex ? "/#roadmap" : "#roadmap"}
@@ -84,7 +90,7 @@ export function SiteHeader() {
 
           <div className="hidden items-center gap-2 border border-[#1F1F1F] bg-[#0A0A0A] px-3 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-[#D4D4D8] sm:flex">
             <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-            <span>PHASE 02</span>
+            <span>PHASE 03</span>
           </div>
         </div>
       </div>

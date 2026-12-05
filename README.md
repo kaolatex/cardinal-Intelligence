@@ -1,109 +1,134 @@
-# Raphael Intelligence — RC-1 Cognitive Architecture (Phase 2)
+# Cardinal Intelligence — RC-1 (Raphael Core 1)
 
-**Raphael Intelligence** คือโปรเจกต์ต้นแบบระบบปัญญาประดิษฐ์เชิงรู้คิด (Cognitive AI) ที่มีแกนกลางคือสถาปัตยกรรมสมอง **RC-1 (Raphael Core 1)** ซึ่งใน **Phase 2** ได้อัปเกรดเพิ่มโมดูล **`DSLSolver` (Dialectic Synthesis Loop)** เข้าไปใน Pipeline เพื่อกลั่นกรองความคิดใน Latent Space ขนาด 384 มิติด้วยการคานอำนาจระหว่าง **Proposer** และ **Arbiter** ก่อนส่งต่อความคิดที่ตกผลึกไปยัง `AICDaemon` (รองรับภาษาไทยและอังกฤษผ่าน `paraphrase-multilingual-MiniLM-L12-v2`)
+**Cardinal Intelligence** คือแพลตฟอร์มปัญญาประดิษฐ์เชิงรู้คิด (Cognitive AI) ที่ขับเคลื่อนด้วยสถาปัตยกรรมสมองแกนกลาง **RC-1 (Raphael Core 1)** บนปริภูมิเวกเตอร์ 384 มิติ (`paraphrase-multilingual-MiniLM-L12-v2`) ผสานการตรวจจับความสอดคล้อง การล็อกเจตนาหลักด้วย Dynamic EMA การกลั่นกรองความคิดแบบ Proposer ↔ Arbiter และสมองส่วนภาษา **BROCA-BRIDGE 7B** (Fine-tuned **OpenThaiGPT 1.5-7B** ผ่าน Ollama) พร้อมกระดานสำรวจจิตสำนึก 3 มิติ **Spatial Cognitive Whiteboard** บน `/cortex`
+
+> พัฒนาโดย **kaolatex with raphael 2026**
 
 ---
 
-## ภาพรวมสถาปัตยกรรม RC-1 (Phase 2 Pipeline)
+## ลำดับรุ่นโมเดลภายใต้ Cardinal (4 Model Tiers)
 
-วงจรการทำงานของสมอง RC-1 Phase 2 เดินตาม Pipeline:
-**`PRG-Engine` → `PIM-Core` → `DSL-Solver` → `Response` → `AIC-Daemon`**
+| Tier | รุ่นโมเดล | บทบาทและจุดเด่น | สถานะ |
+| :--- | :--- | :--- | :--- |
+| **Tier 01** | **Sage** *(Ultra-Light)* | เน้นความเร็วและการสื่อสารที่เป็นธรรมชาติ (เช่น `Sage 1.0`, `Sage 3.8`) | Planned (Phase 4 SLLM) |
+| **Tier 02** | **Great Sage** *(Standard)* | คิดวิเคราะห์ลึกขึ้น มีเหตุผล และจัดโครงสร้างคำตอบเป็นระบบ | Standard Track |
+| **Tier 03** | **Raphael** *(Advanced)* | วิเคราะห์ระดับสูงและเร็วมาก ขับเคลื่อนด้วยแกน **RC-1** + **BROCA-BRIDGE 7B** | **Active Core** |
+| **Tier 04** | **Ciel** *(Flagship)* | ระดับสูงสุด มุ่งสู่ AGI และวงจรการเรียนรู้ด้วยตนเอง | Planned (Phase 5) |
+
+---
+
+## สถานะแผนพัฒนา (5-Phase Roadmap)
+
+1. **Phase 1 — RC-1 Core: PRG, PIM, AIC** — `Completed (100%)`
+   - `PRGEngine`, `PIMCore` (Dynamic EMA บน 384-d Unit Hypersphere), และ `AICDaemon`
+2. **Phase 2 — DSL-Solver: Proposer ↔ Arbiter** — `Completed (100%)`
+   - `DSLSolver` วงรอบวิภาษวิธี 8 รอบ (หยุดเมื่อ `logic_energy < 0.15`) พร้อมน้ำหนัก `rc1/weights/dsl_phase2.pt`
+3. **Phase 3 — BROCA-BRIDGE 7B & Interface** — `In Progress (55%)`
+   - FastAPI Cognitive Bridge (`rc1/api_server.py`) เชื่อม PyTorch RC-1 เข้ากับ Ollama `raphael-broca` (OpenThaiGPT 1.5-7B `Q4_K_M`) แบบ SSE Streaming
+   - เว็บอินเทอร์เฟซ Next.js 15 (`interface/`): หน้า Portfolio หลัก (`/`), กระดาน 3D **Spatial Cognitive Whiteboard** (`/cortex`) และคลังจัดการ Dataset เชื่อม Supabase (`/workspace`)
+4. **Phase 4 — SLLM Pipeline** — `Planned`
+   - สายการผลิตโมเดลขนาดเล็ก (Distillation / QLoRA / GGUF) สำหรับรุ่น `Sage` และ `Great Sage`
+5. **Phase 5 — Autonomous Self-Learning Loop** — `Planned`
+   - วงจรประเมินและเรียนรู้ด้วยตนเองต่อเนื่องมุ่งสู่ระดับ `Ciel`
+
+---
+
+## ภาพรวมสถาปัตยกรรม RC-1 + BROCA-BRIDGE
 
 ```mermaid
 flowchart LR
-    U["User Input (ข้อความผู้ใช้)"] --> E["SentenceTransformer<br/>paraphrase-multilingual-MiniLM-L12-v2<br/>(384-dim Embedding)"]
-    E --> PRG["PRG-Engine<br/>Predictive Resonance Gate<br/>(Resonance % & Surprise 0.0-1.0)"]
-    AIC_OUT["expectation_vector (384-d)<br/>จากรอบก่อนหน้า"] --> PRG
-    PRG -- "surprise_entropy" --> PIM["PIM-Core<br/>Persistent Intent Manifold<br/>(Dynamic EMA Update)"]
-    E -- "new_input_vec" --> PIM
-    PIM -- "intent_manifold" --> DSL["DSL-Solver (nn.Module)<br/>Dialectic Synthesis Loop<br/>(Proposer ↔ Arbiter สูงสุด 8 รอบ)"]
-    E -- "input_vec" --> DSL
-    PRG -- "surprise_entropy" --> DSL
-    DSL -- "final_thought_vec + logic_energy" --> RES["Response Generator<br/>(ตอบกลับตามระดับ Surprise)"]
-    RES --> AIC["AIC-Daemon (nn.Module)<br/>Autonomous Idle Cortex<br/>(รันทันทีหลังจบการตอบ)"]
-    PIM -- "intent_manifold" --> AIC
-    DSL -- "final_thought_vec (last_state)" --> AIC
-    AIC -- "สังเคราะห์ expectation_vector รอรับรอบถัดไป" --> AIC_OUT
+    U["User Prompt"] --> E["MiniLM-L12-v2<br/>(384-d Unit Hypersphere)"]
+    E --> PRG["PRG-Engine<br/>Resonance % & Surprise Entropy"]
+    AIC_OUT["expectation_vector (384-d)"] --> PRG
+    PRG --> PIM["PIM-Core<br/>Dynamic EMA Intent Lock"]
+    E --> PIM
+    PIM --> DSL["DSL-Solver<br/>Proposer ↔ Arbiter (E < 0.15)"]
+    E --> DSL
+    DSL --> BROCA["BROCA-BRIDGE 7B<br/>OpenThaiGPT 1.5-7B (Ollama SSE)"]
+    DSL --> AIC["AIC-Daemon<br/>Next-Turn Expectation"]
+    PIM --> AIC
+    AIC --> AIC_OUT
 ```
-
-### รายละเอียดโมดูลสมองทั้ง 4 ส่วน
-
-1. **`PRGEngine` — Predictive Resonance Gate (`rc1/prg_engine.py`)**
-   - เปรียบเทียบ `new_input_vec` กับ `expectation_vector` ที่ `AICDaemon` เตรียมไว้ล่วงหน้า
-   - คำนวณ **`resonance_score` (`0% - 100%`)** และ **`surprise_entropy` (`0.0 - 1.0`)** เพื่อตรวจจับการเบี่ยงเบนออกนอกเป้าหมาย
-
-2. **`PIMCore` — Persistent Intent Manifold (`rc1/pim_core.py`)**
-   - เก็บ Tensor สถานะเป้าหมายหลัก `intent_manifold` ขนาด **384 มิติ** ค้างไว้ข้ามประโยคบน Unit Hypersphere
-   - อัปเดตด้วยสูตร **Dynamic EMA** โดยลดค่า $\alpha_t$ ลงต่ำมาก (เข้าใกล้ `0.01`) เมื่อ `surprise_entropy` สูง เพื่อล็อกเป้าหมายหลักไม่ให้ถูกข้อความนอกเรื่องทำลาย:
-     $$M_t = \text{Normalize}\big((1 - \alpha_t) M_{t-1} + \alpha_t x_t\big), \quad \alpha_t = \alpha_{\min} + (\alpha_{\text{base}} - \alpha_{\min})(1 - s_t)^{\gamma}$$
-
-3. **`DSLSolver` — Dialectic Synthesis Loop (`rc1/dsl_solver.py`)** *(Phase 2)*
-   - โมดูล PyTorch (`torch.nn.Module`) ที่ให้สองเครือข่ายประสาทเทียมคานอำนาจกันใน 384-d Latent Space สูงสุด 8 รอบ:
-     - **`ProposerNetwork`**: รับ `input_vec`, `intent_manifold`, `prev_thought_vec`, และ `critique_vec` มาสังเคราะห์ `candidate_thought_vec` (Normalized 384-d)
-     - **`ArbiterNetwork`**: ตรวจสอบความสอดคล้องของ `candidate_thought_vec` เทียบกับ `input_vec` และ `intent_manifold` ส่งออก **`logic_energy`** (`0.0–1.0` ผ่าน Sigmoid; ยิ่งต่ำยิ่งตกผลึก) และ **`critique_vec`** (384-d) เพื่อตีกลับให้ Proposer ปรับแก้ในรอบถัดไป
-   - หยุดลูปทันทีเมื่อ `logic_energy < 0.15` (`CONVERGED`) หรือเมื่อค่า Energy ไม่ลดลงติดต่อกัน 2 รอบ (`PLATEAU`)
-   - ส่ง `final_thought_vec` ที่ผ่านการกลั่นแล้วไปเป็น `last_state` ให้ `AICDaemon` แทนการใช้ raw input ตรงๆ
-
-4. **`AICDaemon` — Autonomous Idle Cortex (`rc1/aic_daemon.py`)**
-   - โมดูล PyTorch (`torch.nn.Module`) ที่รัน **ทันทีหลังจบการตอบกลับ** ในทุกรอบ นำ `intent_manifold` และ `final_thought_vec` มาสังเคราะห์ `expectation_vector` (384 มิติ) มารอรับประโยคถัดไปล่วงหน้า
 
 ---
 
-## โครงสร้างโฟลเดอร์ (Project Structure)
+## โครงสร้างโปรเจกต์ (Project Structure)
 
 ```text
 raphael-intelligence/
-├── rc1/                        # แกนกลางสถาปัตยกรรมสมอง RC-1 (Phase 1 + Phase 2)
-│   ├── __init__.py             # Export คลาสหลักของแพ็กเกจ rc1
-│   ├── prg_engine.py           # PRGEngine: Predictive Resonance Gate
-│   ├── pim_core.py             # PIMCore: Persistent Intent Manifold (Dynamic EMA)
-│   ├── dsl_solver.py           # DSLSolver: Dialectic Synthesis Loop (Proposer & Arbiter)
-│   ├── aic_daemon.py           # AICDaemon: Autonomous Idle Cortex (PyTorch nn.Module)
-│   ├── train_dsl.py            # สคริปต์เทรน DSLSolver ด้วยข้อมูล Triplets ไทย-อังกฤษ
-│   ├── main.py                 # Interactive Terminal CLI พร้อม Log จริงทุกรอบ
-│   └── weights/
-│       └── dsl_phase2.pt       # น้ำหนักโมเดล DSLSolver ที่เทรนเสร็จแล้ว
-├── agents/                     # [Phase 3+] โมดูล Specialized Agents / Tool Executors
-├── interface/                  # [Phase 3+] ส่วนเชื่อมต่อผู้ใช้ขั้นสูง (Web UI, API, Voice)
-├── requirements.txt            # รายการแพ็กเกจ Python (torch, sentence-transformers)
-└── README.md                   # เอกสารภาพรวมสถาปัตยกรรมและการใช้งาน
+├── rc1/                                # แกนสมอง RC-1 (PyTorch) & FastAPI Bridges
+│   ├── prg_engine.py                   # PRGEngine: Predictive Resonance Gate
+│   ├── pim_core.py                     # PIMCore: Persistent Intent Manifold (Dynamic EMA)
+│   ├── dsl_solver.py                   # DSLSolver: Proposer <-> Arbiter (Phase 2)
+│   ├── aic_daemon.py                   # AICDaemon: Autonomous Idle Cortex
+│   ├── main.py                         # Interactive Terminal CLI
+│   ├── train_dsl.py                    # สคริปต์เทรน DSL-Solver (TH/EN)
+│   ├── broca_client.py                 # Async Ollama Client (/api/chat, /api/tags)
+│   ├── server.py                       # FastAPI Chat + RC-1 Telemetry Server
+│   ├── api_server.py                   # FastAPI Cognitive Bridge สำหรับ /cortex
+│   └── weights/dsl_phase2.pt           # น้ำหนักโมเดล DSL-Solver Phase 2
+├── models/
+│   └── Modelfile.raphael               # Ollama Modelfile (วางไฟล์ .gguf ในโฟลเดอร์นี้)
+├── scripts/
+│   ├── setup_ollama.ps1                # สคริปต์ตั้งค่า Ollama & OLLAMA_MODELS (Windows)
+│   └── test_broca.py                   # สคริปต์ทดสอบสตรีมภาษาไทยในเทอร์มินัล
+├── interface/                          # Next.js 15 + TypeScript + Tailwind + Three.js + ECharts
+│   ├── .env.example                    # ตัวอย่าง Environment Variables (Supabase, PIN, RC1 URL)
+│   └── src/
+│       ├── app/page.tsx                # หน้าหลัก Cardinal Intelligence (EN / TH)
+│       ├── app/cortex/page.tsx         # Unified 3D Spatial Cognitive Whiteboard
+│       ├── app/workspace/page.tsx      # kaolatex's Workspace (PIN + Supabase Dataset Feeder)
+│       └── components/cortex/          # SpatialWhiteboard3D, DeepDiveDrawer, PacketInspector
+├── supabase/migrations/                # SQL Migration + RLS สำหรับ public.raphael_datasets
+├── .env.example                        # ตัวอย่าง Environment Variables ฝั่ง Python Backend
+└── requirements.txt                    # รายการแพ็กเกจ Python
 ```
 
 ---
 
-## การติดตั้ง เทรน และใช้งาน (Setup, Training & Usage)
+## การติดตั้งและรันใช้งาน (Local Setup)
 
-### 1. ติดตั้งแพ็กเกจใน `.venv`
+### 1. ตั้งค่า Python Backend & RC-1 FastAPI Bridge
 
 ```powershell
 cd d:\Workspace\raphael-intelligence
+Copy-Item .env.example .env
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-### 2. เทรนโมดูล DSL-Solver (สร้าง `rc1/weights/dsl_phase2.pt`)
+รัน RC-1 Cognitive Bridge บนพอร์ต `8000`:
 
 ```powershell
-.\.venv\Scripts\python.exe rc1/train_dsl.py
+.\.venv\Scripts\python.exe -m uvicorn rc1.api_server:app --host 0.0.0.0 --port 8000
 ```
 
-### 3. รันหน้าต่าง Terminal CLI ของ RC-1
+*(หากต้องการรันเฉพาะ Terminal CLI ใช้ `.\.venv\Scripts\python.exe rc1/main.py`)*
 
-สามารถรันผ่าน Python ใน `.venv` ได้โดยตรง (ไม่ต้องกังวลเรื่อง PowerShell Execution Policy):
+### 2. เชื่อมต่อ BROCA-BRIDGE 7B ผ่าน Ollama (Windows)
+
+1. ติดตั้ง Ollama แล้ววางไฟล์ GGUF ที่ `models\raphael-broca-openthaigpt-7b-q4_k_m.gguf`
+2. รันสคริปต์สร้างโมเดล `raphael-broca` (แนะนำย้ายที่เก็บโมเดลไปไดรฟ์ D เพื่อประหยัดพื้นที่ไดรฟ์ C):
 
 ```powershell
-.\.venv\Scripts\python.exe rc1/main.py
+powershell -ExecutionPolicy Bypass -File .\scripts\setup_ollama.ps1 -OllamaModelsDir "D:\OllamaModels"
 ```
 
-หรือหากเปิดใช้งาน `.venv` แล้ว (หรือรันด้วย Global Python ตัวสคริปต์จะสลับเข้า `.venv` ให้อัตโนมัติ):
+3. ทดสอบสตรีมภาษาไทยในเทอร์มินัล:
 
 ```powershell
-python rc1/main.py
+.\.venv\Scripts\python.exe scripts\test_broca.py
 ```
 
-### คำสั่งพิเศษในหน้าต่าง CLI
+### 3. รันเว็บอินเทอร์เฟซ Next.js (`interface/`)
 
-| คำสั่ง | การทำงาน |
-| :--- | :--- |
-| `/status` | แสดงสถานะปัจจุบันของสมอง RC-1 (เป้าหมายหลัก, สถานะ DSL-Solver, และ AIC Expectation) |
-| `/reset` | ล้างค่า `PIM-Core`, สถิติรอบของ `DSL-Solver` และ `AIC-Daemon` เพื่อตั้งเป้าหมายหลักใหม่ |
-| `/exit` หรือ `quit` | ออกจากโปรแกรม |
+```powershell
+cd d:\Workspace\raphael-intelligence\interface
+Copy-Item .env.example .env.local
+npm.cmd install
+npm.cmd run dev
+```
+
+เปิดใช้งานได้ที่:
+- **Main Portal:** `http://localhost:3000`
+- **Spatial Cognitive Whiteboard:** `http://localhost:3000/cortex`
+- **Dataset Feeder:** `http://localhost:3000/workspace`

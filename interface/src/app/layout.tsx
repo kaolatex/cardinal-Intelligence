@@ -22,9 +22,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "RAPHAEL INTELLIGENCE — RC-1 Cognitive Architecture",
+  title: "CARDINAL INTELLIGENCE — RC-1 (Raphael Core 1)",
   description:
-    "Portfolio & Real-time Cognitive Telemetry Visualizer for Raphael Core 1 (RC-1): PRG-Engine, PIM-Core, DSL-Solver, and AIC-Daemon.",
+    "Cardinal Intelligence — Portfolio & Real-time Cognitive Telemetry Interface powered by RC-1 (Raphael Core 1): PRG-Engine, PIM-Core, DSL-Solver, AIC-Daemon, and BROCA-BRIDGE.",
 };
 
 export default function RootLayout({
