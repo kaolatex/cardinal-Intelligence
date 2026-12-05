@@ -1,12 +1,29 @@
-# Raphael Intelligence — RC-1 Cognitive Architecture (Phase 2)
+# Raphael Intelligence — RC-1 Cognitive Architecture
 
-**Raphael Intelligence** คือโปรเจกต์ต้นแบบระบบปัญญาประดิษฐ์เชิงรู้คิด (Cognitive AI) ที่มีแกนกลางคือสถาปัตยกรรมสมอง **RC-1 (Raphael Core 1)** ซึ่งใน **Phase 2** ได้อัปเกรดเพิ่มโมดูล **`DSLSolver` (Dialectic Synthesis Loop)** เข้าไปใน Pipeline เพื่อกลั่นกรองความคิดใน Latent Space ขนาด 384 มิติด้วยการคานอำนาจระหว่าง **Proposer** และ **Arbiter** ก่อนส่งต่อความคิดที่ตกผลึกไปยัง `AICDaemon` (รองรับภาษาไทยและอังกฤษผ่าน `paraphrase-multilingual-MiniLM-L12-v2`)
+## 1. สถานะปัจจุบันและแผนการพัฒนา (Progress & Roadmap)
+
+> **โฟกัสปัจจุบัน:** กำลังเทรนและปรับจูนโมเดลภาษาไทย **BROCA-BRIDGE (7B)** และเชื่อมต่อเข้ากับเซิร์ฟเวอร์หลัก
+
+| เฟส / เวอร์ชัน | ชื่อระบบ / ขอบเขตงาน | สถานะ |
+| :--- | :--- | :--- |
+| **Phase 1** | **RC-1 Core** — ระบบรับรู้ รักษาเป้าหมาย และคิดล่วงหน้า (`PRG-Engine`, `PIM-Core`, `AIC-Daemon`) | ✅ เสร็จแล้ว |
+| **Phase 2** | **DSL-Solver** — โมดูลกลั่นกรองความคิดแบบคานอำนาจ (`Proposer ↔ Arbiter`) ใน 384-d Latent Space | ✅ เสร็จแล้ว |
+| **Phase 3** | **BROCA-BRIDGE v1** — เทรนโมเดลภาษาไทย 7B (`GGUF`) เพื่อใช้งานผ่าน Ollama / PocketPal และเชื่อม FastAPI Server | 🟡 กำลังดำเนินการ |
+| **Phase 4** | **SLLM Pipeline** — ระบบแก้ไขข้อบกพร่องของโมเดลผ่านโมเดลใหญ่ระดับ Frontier | ⚪ Planned |
+| **Phase 5** | *(รอตั้งชื่อ)* — **Autonomous Self-Learning Loop** วนลูปพัฒนาตัวเองโดยไม่พึ่งข้อมูลภายนอก | ⚪ Planned |
+| **Phase 6** | *(รอข้อมูลเพิ่มเติม)* | |
 
 ---
 
-## ภาพรวมสถาปัตยกรรม RC-1 (Phase 2 Pipeline)
+## 2. สิ่งนี้คืออะไร? (What is Raphael Intelligence?)
 
-วงจรการทำงานของสมอง RC-1 Phase 2 เดินตาม Pipeline:
+**Raphael Intelligence** คือโปรเจกต์ต้นแบบระบบปัญญาประดิษฐ์เชิงรู้คิด (Cognitive AI) ที่มีแกนกลางคือสถาปัตยกรรมสมอง **RC-1 (Raphael Core 1)** ออกแบบมาเพื่อแยก **"กระบวนการคิดและกลั่นกรองตรรกะ"** ออกจาก **"สมองส่วนภาษา (BROCA-BRIDGE)"** เพื่อก้าวข้ามข้อจำกัดของโมเดลภาษาทั่วไป และวางรากฐานสู่ระบบ AI ที่สามารถเรียนรู้และพัฒนาตัวเองได้ในระยะยาว
+
+---
+
+## 3. ภาพรวมสถาปัตยกรรม (System Architecture)
+
+วงจรการทำงานของสมอง RC-1 (Phase 2 Pipeline) เดินตามลำดับ:
 **`PRG-Engine` → `PIM-Core` → `DSL-Solver` → `Response` → `AIC-Daemon`**
 
 ```mermaid
@@ -26,8 +43,11 @@ flowchart LR
     AIC -- "สังเคราะห์ expectation_vector รอรับรอบถัดไป" --> AIC_OUT
 ```
 
-### รายละเอียดโมดูลสมองทั้ง 4 ส่วน
+---
 
+## 4. ฟีเจอร์และโมดูลหลัก (Core Features & Modules)
+
+### โมดูลสมอง RC-1 ทั้ง 4 ส่วน
 1. **`PRGEngine` — Predictive Resonance Gate (`rc1/prg_engine.py`)**
    - เปรียบเทียบ `new_input_vec` กับ `expectation_vector` ที่ `AICDaemon` เตรียมไว้ล่วงหน้า
    - คำนวณ **`resonance_score` (`0% - 100%`)** และ **`surprise_entropy` (`0.0 - 1.0`)** เพื่อตรวจจับการเบี่ยงเบนออกนอกเป้าหมาย
@@ -37,19 +57,23 @@ flowchart LR
    - อัปเดตด้วยสูตร **Dynamic EMA** โดยลดค่า $\alpha_t$ ลงต่ำมาก (เข้าใกล้ `0.01`) เมื่อ `surprise_entropy` สูง เพื่อล็อกเป้าหมายหลักไม่ให้ถูกข้อความนอกเรื่องทำลาย:
      $$M_t = \text{Normalize}\big((1 - \alpha_t) M_{t-1} + \alpha_t x_t\big), \quad \alpha_t = \alpha_{\min} + (\alpha_{\text{base}} - \alpha_{\min})(1 - s_t)^{\gamma}$$
 
-3. **`DSLSolver` — Dialectic Synthesis Loop (`rc1/dsl_solver.py`)** *(Phase 2)*
+3. **`DSLSolver` — Dialectic Synthesis Loop (`rc1/dsl_solver.py`)**
    - โมดูล PyTorch (`torch.nn.Module`) ที่ให้สองเครือข่ายประสาทเทียมคานอำนาจกันใน 384-d Latent Space สูงสุด 8 รอบ:
      - **`ProposerNetwork`**: รับ `input_vec`, `intent_manifold`, `prev_thought_vec`, และ `critique_vec` มาสังเคราะห์ `candidate_thought_vec` (Normalized 384-d)
      - **`ArbiterNetwork`**: ตรวจสอบความสอดคล้องของ `candidate_thought_vec` เทียบกับ `input_vec` และ `intent_manifold` ส่งออก **`logic_energy`** (`0.0–1.0` ผ่าน Sigmoid; ยิ่งต่ำยิ่งตกผลึก) และ **`critique_vec`** (384-d) เพื่อตีกลับให้ Proposer ปรับแก้ในรอบถัดไป
    - หยุดลูปทันทีเมื่อ `logic_energy < 0.15` (`CONVERGED`) หรือเมื่อค่า Energy ไม่ลดลงติดต่อกัน 2 รอบ (`PLATEAU`)
-   - ส่ง `final_thought_vec` ที่ผ่านการกลั่นแล้วไปเป็น `last_state` ให้ `AICDaemon` แทนการใช้ raw input ตรงๆ
 
 4. **`AICDaemon` — Autonomous Idle Cortex (`rc1/aic_daemon.py`)**
    - โมดูล PyTorch (`torch.nn.Module`) ที่รัน **ทันทีหลังจบการตอบกลับ** ในทุกรอบ นำ `intent_manifold` และ `final_thought_vec` มาสังเคราะห์ `expectation_vector` (384 มิติ) มารอรับประโยคถัดไปล่วงหน้า
 
+### ระบบการเรียนรู้และการพัฒนาโมเดล
+* **SLLM (Self Learning Large Model):** กระบวนการพัฒนาและแก้ไขข้อบกพร่องของโมเดล Raphael โดยอาศัยโมเดลขนาดใหญ่ระดับ Frontier ที่มีอยู่ในปัจจุบัน (เช่น Gemini, Claude, GPT) มาช่วยตรวจสอบและปรับปรุงคุณภาพ จนกว่า Raphael จะพัฒนาไปถึงจุดที่สามารถคิดและวิเคราะห์ได้ด้วยตัวเอง
+
 ---
 
-## โครงสร้างโฟลเดอร์ (Project Structure)
+## 5. โครงสร้างโปรเจกต์ การติดตั้ง และการใช้งาน
+
+### 5.1 โครงสร้างโฟลเดอร์ (Project Structure)
 
 ```text
 raphael-intelligence/
@@ -63,47 +87,40 @@ raphael-intelligence/
 │   ├── main.py                 # Interactive Terminal CLI พร้อม Log จริงทุกรอบ
 │   └── weights/
 │       └── dsl_phase2.pt       # น้ำหนักโมเดล DSLSolver ที่เทรนเสร็จแล้ว
-├── agents/                     # [Phase 3+] โมดูล Specialized Agents / Tool Executors
-├── interface/                  # [Phase 3+] ส่วนเชื่อมต่อผู้ใช้ขั้นสูง (Web UI, API, Voice)
-├── requirements.txt            # รายการแพ็กเกจ Python (torch, sentence-transformers)
+├── agents/                     # โมดูล Specialized Agents / Tool Executors
+├── interface/                  # ส่วนเชื่อมต่อผู้ใช้ขั้นสูง (Web UI, API, Voice)
+├── requirements.txt            # รายการแพ็กเกจ Python
 └── README.md                   # เอกสารภาพรวมสถาปัตยกรรมและการใช้งาน
 ```
 
----
-
-## การติดตั้ง เทรน และใช้งาน (Setup, Training & Usage)
-
-### 1. ติดตั้งแพ็กเกจใน `.venv`
+### 5.2 การติดตั้ง (Setup)
 
 ```powershell
 cd d:\Workspace\raphael-intelligence
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-### 2. เทรนโมดูล DSL-Solver (สร้าง `rc1/weights/dsl_phase2.pt`)
+### 5.3 การเทรนและการใช้งาน (Training & Usage)
 
+**เทรนโมดูล DSL-Solver (สร้าง `rc1/weights/dsl_phase2.pt`):**
 ```powershell
 .\.venv\Scripts\python.exe rc1/train_dsl.py
 ```
 
-### 3. รันหน้าต่าง Terminal CLI ของ RC-1
-
-สามารถรันผ่าน Python ใน `.venv` ได้โดยตรง (ไม่ต้องกังวลเรื่อง PowerShell Execution Policy):
-
+**รันหน้าต่าง Terminal CLI ของ RC-1:**
 ```powershell
 .\.venv\Scripts\python.exe rc1/main.py
 ```
+*(หรือหากเปิดใช้งาน `.venv` แล้ว สามารถรัน `python rc1/main.py` ได้เลย)*
 
-หรือหากเปิดใช้งาน `.venv` แล้ว (หรือรันด้วย Global Python ตัวสคริปต์จะสลับเข้า `.venv` ให้อัตโนมัติ):
-
-```powershell
-python rc1/main.py
-```
-
-### คำสั่งพิเศษในหน้าต่าง CLI
+### 5.4 คำสั่งพิเศษในหน้าต่าง CLI
 
 | คำสั่ง | การทำงาน |
 | :--- | :--- |
 | `/status` | แสดงสถานะปัจจุบันของสมอง RC-1 (เป้าหมายหลัก, สถานะ DSL-Solver, และ AIC Expectation) |
 | `/reset` | ล้างค่า `PIM-Core`, สถิติรอบของ `DSL-Solver` และ `AIC-Daemon` เพื่อตั้งเป้าหมายหลักใหม่ |
 | `/exit` หรือ `quit` | ออกจากโปรแกรม |
+
+---
+
+**kaolatex with raphael 2026**
