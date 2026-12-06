@@ -661,7 +661,7 @@ export default function KaolatexWorkspacePage() {
       const statusSuffix = exportVerifiedOnly ? "_verified" : "";
       const dateTag = new Date().toISOString().slice(0, 10);
       a.href = url;
-      a.download = `raphael_rc1_${slug}${statusSuffix}_${dateTag}.jsonl`;
+      a.download = `cardinal_rc1_${slug}${statusSuffix}_${dateTag}.jsonl`;
       a.rel = "noopener";
       document.body.appendChild(a);
       a.click();

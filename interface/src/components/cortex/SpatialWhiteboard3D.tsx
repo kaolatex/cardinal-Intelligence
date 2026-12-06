@@ -10,6 +10,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { createNoise2D } from "simplex-noise";
 import type {
   CortexEngineState,
+  CortexLiveBridge,
   DataStreamId,
   SpatialNodeId,
 } from "./useCortexEngine";
@@ -18,6 +19,7 @@ import {
   SPATIAL_NODES,
   SPATIAL_STREAMS,
   type SpatialNodeSpec,
+  type SpatialStreamSpec,
 } from "./cortexSpatialLayout";
 
 export interface StreamAnchorScreenPos {
@@ -27,25 +29,32 @@ export interface StreamAnchorScreenPos {
   pinned: boolean;
 }
 
+export interface RenderTelemetryStats {
+  fps: number;
+  drawCalls: number;
+  strands: number;
+}
+
 interface SpatialWhiteboard3DProps {
   state: CortexEngineState;
+  liveBridgeRef: React.MutableRefObject<CortexLiveBridge>;
   isTh: boolean;
   cameraResetSeq: number;
   onSelectNode: (id: SpatialNodeId | null) => void;
   onSelectStream: (id: DataStreamId | null) => void;
   onStreamAnchorChange: (anchor: StreamAnchorScreenPos | null) => void;
-  onFps?: (fps: number) => void;
+  onRenderStats?: (stats: RenderTelemetryStats) => void;
 }
 
 const MANIFOLD_X = 110;
 const MANIFOLD_Z = 100;
 const MANIFOLD_GRID_COUNT = MANIFOLD_X * MANIFOLD_Z; // 11,000 points
 const DUST_COUNT = 1500; // 12,500 total bokeh points
-const FIBER_TRACTS = 144;
-const FIBER_SEGMENTS = 28;
-const STREAM_SAMPLES = 64;
-const PACKETS_PER_STREAM = 60;
-const TOTAL_PACKETS = SPATIAL_STREAMS.length * PACKETS_PER_STREAM; // 420 GPU packets
+const DIMS_PER_BUS = 384; // 1:1 exact mapping to 384-d PyTorch activations
+const TOTAL_FUNCTIONAL_STRANDS = SPATIAL_STREAMS.length * DIMS_PER_BUS; // 6 RC-1 buses × 384 dims = 2,304 functional strands
+const BEZIER_SEGMENTS = 18;
+const ACT_TEX_W = 512;
+const ACT_TEX_H = 8;
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -58,45 +67,92 @@ function mulberry32(seed: number) {
   };
 }
 
-function getNodeLiveMetric(spec: SpatialNodeSpec, state: CortexEngineState): string {
+function computeBasis(dir: THREE.Vector3, outN: THREE.Vector3, outB: THREE.Vector3) {
+  const up = Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  outN.crossVectors(dir, up).normalize();
+  outB.crossVectors(dir, outN).normalize();
+}
+
+function getNodeLiveMetric(
+  spec: SpatialNodeSpec,
+  state: CortexEngineState,
+  isTh: boolean
+): string {
+  if (state.connectionStatus === "OFFLINE") {
+    return isTh ? "ออฟไลน์ · รอ RC-1" : "OFFLINE · AWAITING RC-1";
+  }
+  if (!state.hasTelemetry) {
+    if (spec.id === "broca") {
+      return state.brocaModelReady
+        ? `${state.brocaTargetModel} · ${isTh ? "พร้อม" : "READY"}`
+        : isTh
+        ? "Ollama ออฟไลน์"
+        : "OLLAMA OFFLINE";
+    }
+    return isTh ? "พร้อมรับคำสั่ง" : "STANDBY · READY";
+  }
+
   switch (spec.id) {
     case "core":
       return state.isRunning
         ? `${state.phase} · E=${state.logicEnergy.toFixed(3)}`
         : state.converged
-        ? `CONVERGED · E=${state.logicEnergy.toFixed(3)}`
+        ? `${isTh ? "ลู่เข้าแล้ว" : "CONVERGED"} · E=${state.logicEnergy.toFixed(3)}`
         : `E=${state.logicEnergy.toFixed(3)}`;
     case "prg":
-      return `RES ${state.resonanceScore.toFixed(1)}% · s=${state.surpriseEntropy.toFixed(2)}`;
+      return `${isTh ? "สอดคล้อง" : "RES"} ${state.resonanceScore.toFixed(1)}% · s=${state.surpriseEntropy.toFixed(3)}`;
     case "pim":
-      return `α=${state.pimAlpha.toFixed(4)} · ${state.surpriseEntropy > state.tuners.surpriseLockThreshold ? "LOCK" : "EMA"}`;
+      return `α=${state.pimAlpha.toFixed(4)} · ${isTh ? "เทิร์น" : "T"}#${state.turnCount}`;
     case "dsl":
-      return `${state.dslCompleted}/${state.tuners.maxDslIterations} · E=${state.logicEnergy.toFixed(3)}`;
-    case "broca":
-      return state.brocaModelReady ? "OLLAMA Q4_K_M" : state.backendOnline ? "BRIDGE SSE" : "SIM Q4_K_M";
-    case "aic":
-      return `${state.mindSnapshot.intentAlignmentPct.toFixed(1)}% ALIGN`;
+      return `${isTh ? "รอบ" : "PASS"} ${state.dslCompleted}/${state.tuners.maxDslIterations} · E=${state.logicEnergy.toFixed(3)}`;
+    case "broca": {
+      const tok = state.nodeTelemetry.broca?.tokenCount ?? 0;
+      return state.brocaModelReady
+        ? `${state.brocaTargetModel} · ${tok} ${isTh ? "โทเคน" : "tok"}`
+        : isTh
+        ? "Ollama ออฟไลน์"
+        : "OLLAMA OFFLINE";
+    }
+    case "aic": {
+      const align = state.nodeTelemetry.aic?.intentAlignmentPct ?? state.resonanceScore;
+      const cyc = state.nodeTelemetry.aic?.cycleCount ?? state.turnCount;
+      return `${isTh ? "สอดคล้อง" : "ALIGN"} ${align.toFixed(1)}% · #${cyc}`;
+    }
   }
+}
+
+function getStreamLiveMetric(
+  spec: SpatialStreamSpec,
+  state: CortexEngineState,
+  isTh: boolean
+): string {
+  const pkt = state.streamPackets[spec.id];
+  if (!pkt || !pkt.hasData) {
+    return `${spec.code} · ${isTh ? "รอสัญญาณ" : "IDLE"}`;
+  }
+  return `${spec.code} · ${pkt.activeDims}/384 · ${pkt.latencyMs.toFixed(1)}ms`;
 }
 
 export function SpatialWhiteboard3D({
   state,
+  liveBridgeRef,
   isTh,
   cameraResetSeq,
   onSelectNode,
   onSelectStream,
   onStreamAnchorChange,
-  onFps,
+  onRenderStats,
 }: SpatialWhiteboard3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const streamPillRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const stateRef = useRef<CortexEngineState>(state);
   const callbacksRef = useRef({
     onSelectNode,
     onSelectStream,
     onStreamAnchorChange,
-    onFps,
+    onRenderStats,
   });
 
   useEffect(() => {
@@ -108,11 +164,10 @@ export function SpatialWhiteboard3D({
       onSelectNode,
       onSelectStream,
       onStreamAnchorChange,
-      onFps,
+      onRenderStats,
     };
-  }, [onSelectNode, onSelectStream, onStreamAnchorChange, onFps]);
+  }, [onSelectNode, onSelectStream, onStreamAnchorChange, onRenderStats]);
 
-  // Camera fly-to trigger stored in a ref so the animation loop moves smoothly
   const flyRef = useRef<{
     active: boolean;
     pos: THREE.Vector3;
@@ -146,31 +201,35 @@ export function SpatialWhiteboard3D({
     const initW = container.clientWidth || 1024;
     const initH = container.clientHeight || 640;
 
+    // Pure Pitch-Black Void (#000000, zero fog) — 100% Monochrome White 3D Scene
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x050505, 0.00145);
+    scene.background = new THREE.Color(0x000000);
+    scene.fog = null;
 
     const camera = new THREE.PerspectiveCamera(44, initW / initH, 0.5, 1400);
     camera.position.set(...OVERVIEW_CAMERA.pos);
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: false,
       powerPreference: "high-performance",
       alpha: false,
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(initW, initH);
-    renderer.setClearColor(0x050505, 1);
+    renderer.setClearColor(0x000000, 1);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 0.96;
     container.appendChild(renderer.domElement);
 
+    // Half-Resolution UnrealBloomPass with high threshold (0.62) so delicate hairline
+    // strands NEVER blow out, while HDR traveling packets & Core bloom softly!
     const composer = new EffectComposer(renderer);
     const renderPass = new RenderPass(scene, camera);
     const bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(initW, initH),
-      1.05,
-      0.5,
-      0.18
+      new THREE.Vector2(Math.max(64, Math.floor(initW / 2)), Math.max(64, Math.floor(initH / 2))),
+      0.72,
+      0.48,
+      0.62
     );
     const outputPass = new OutputPass();
     composer.addPass(renderPass);
@@ -198,7 +257,42 @@ export function SpatialWhiteboard3D({
     const noise2D = createNoise2D(rand);
 
     // ------------------------------------------------------------------------
-    // 1. Infinite Spatial Polar Grid & Crosshairs at y = -60
+    // 0. Live 384-D Activation DataTexture (512 × 8) feeding 6 RC-1 Fiber Buses
+    // ------------------------------------------------------------------------
+    const actTexData = new Uint8Array(ACT_TEX_W * ACT_TEX_H * 4);
+    const actTex = new THREE.DataTexture(actTexData, ACT_TEX_W, ACT_TEX_H, THREE.RGBAFormat);
+    actTex.minFilter = THREE.NearestFilter;
+    actTex.magFilter = THREE.NearestFilter;
+    actTex.needsUpdate = true;
+    disposables.push(actTex);
+
+    const syncActivationTexture = (bridge: CortexLiveBridge) => {
+      for (let row = 0; row < 6; row++) {
+        const dims = bridge.dimsByBus[row];
+        const hasData = bridge.hasDataByBus[row] === 1;
+        let maxAbs = 0.08;
+        if (hasData && dims) {
+          for (let d = 0; d < 384; d++) {
+            const a = Math.abs(dims[d] || 0);
+            if (a > maxAbs) maxAbs = a;
+          }
+        }
+        const rowBase = row * ACT_TEX_W * 4;
+        for (let d = 0; d < 384; d++) {
+          const v = hasData && dims ? dims[d] || 0 : 0;
+          const mag = hasData ? Math.min(1, Math.abs(v) / maxAbs) : 0;
+          const off = rowBase + d * 4;
+          actTexData[off] = Math.round(mag * 255); // R: normalized |dim|
+          actTexData[off + 1] = v >= 0 ? 255 : 0; // G: sign
+          actTexData[off + 2] = hasData ? 255 : 0; // B: hasData flag
+          actTexData[off + 3] = 255;
+        }
+      }
+      actTex.needsUpdate = true;
+    };
+
+    // ------------------------------------------------------------------------
+    // 1. Infinite Spatial Polar Grid & Crosshairs at y = -60 (Pure White)
     // ------------------------------------------------------------------------
     const gridGroup = new THREE.Group();
     gridGroup.position.y = -60;
@@ -218,7 +312,7 @@ export function SpatialWhiteboard3D({
       const rMat = new THREE.LineBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.07,
+        opacity: 0.11,
         depthWrite: false,
       });
       gridGroup.add(new THREE.Line(rGeo, rMat));
@@ -234,14 +328,14 @@ export function SpatialWhiteboard3D({
     const crossMat = new THREE.LineBasicMaterial({
       color: 0xffffff,
       transparent: true,
-      opacity: 0.06,
+      opacity: 0.08,
       depthWrite: false,
     });
     gridGroup.add(new THREE.LineSegments(crossGeo, crossMat));
     disposables.push(crossGeo, crossMat);
 
     // ------------------------------------------------------------------------
-    // 2. 12,500-Point 384-D Latent Manifold Field (Simplex Noise + GLSL Bokeh)
+    // 2. 12,500-Point 384-D Latent Manifold Field (Monochrome White/Silver)
     // ------------------------------------------------------------------------
     const totalManifoldPoints = MANIFOLD_GRID_COUNT + DUST_COUNT;
     const mPos = new Float32Array(totalManifoldPoints * 3);
@@ -302,12 +396,12 @@ export function SpatialWhiteboard3D({
           float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
           if (d > 1.0) discard;
           float bokeh = pow(max(0.0, 1.0 - d), 2.3);
-          vec3 silver = vec3(0.62, 0.64, 0.70);
-          vec3 white = vec3(1.0, 1.0, 1.0);
-          vec3 amber = vec3(0.98, 0.66, 0.10);
-          vec3 col = mix(silver, white, smoothstep(0.25, 0.72, vGate));
-          col = mix(col, amber, smoothstep(uThreshold, 0.96, vGate));
-          gl_FragColor = vec4(col, bokeh * (0.20 + vGate * 0.48));
+          vec3 dimSilver = vec3(0.45, 0.45, 0.48);
+          vec3 midSilver = vec3(0.78, 0.78, 0.82);
+          vec3 pureWhite = vec3(1.0, 1.0, 1.0);
+          vec3 col = mix(dimSilver, midSilver, smoothstep(0.20, 0.68, vGate));
+          col = mix(col, pureWhite, smoothstep(uThreshold, 0.96, vGate));
+          gl_FragColor = vec4(col, bokeh * (0.18 + vGate * 0.44));
         }
       `,
       transparent: true,
@@ -319,77 +413,244 @@ export function SpatialWhiteboard3D({
     disposables.push(manifoldGeo, manifoldMat);
 
     // ------------------------------------------------------------------------
-    // 3. 144 Fiber-Optic Background Funnel Tracts Through Core (0,0,0)
+    // 3. 2,304 Functional 1:1 384-D Neural Fiber Strands (1 GPU Draw Call!)
+    //    ONLY the 6 real RC-1 inter-node pathways (384 strands each, 1:1 to dims[0..383]).
+    //    Each strand carries its own synchronized GPU "tadpole" packet along its exact curve!
     // ------------------------------------------------------------------------
-    const fVerts = new Float32Array(FIBER_TRACTS * FIBER_SEGMENTS * 2 * 3);
-    const fCols = new Float32Array(FIBER_TRACTS * FIBER_SEGMENTS * 2 * 3);
-    const silverCol = new THREE.Color(0xa1a1aa);
-    const amberCol = new THREE.Color(0xf59e0b);
-    const tmpCol = new THREE.Color();
-    let fPtr = 0;
-
-    for (let i = 0; i < FIBER_TRACTS; i++) {
-      const half = FIBER_TRACTS / 2;
-      const isLeft = i < half;
-      const lane = ((i % half) / (half - 1)) * 2 - 1;
-      const zOff = (rand() - 0.5) * 90;
-      const yPinch = (rand() - 0.5) * 8;
-      const yOuter = lane * 68 + (rand() - 0.5) * 14;
-      const curve = isLeft
-        ? new THREE.CubicBezierCurve3(
-            new THREE.Vector3(-180, yOuter, zOff),
-            new THREE.Vector3(-102, yOuter * 0.68, zOff * 0.55),
-            new THREE.Vector3(-42, yPinch, zOff * 0.14),
-            new THREE.Vector3(0, 0, 0)
-          )
-        : new THREE.CubicBezierCurve3(
-            new THREE.Vector3(0, 0, 0),
-            new THREE.Vector3(42, yPinch, zOff * 0.14),
-            new THREE.Vector3(102, yOuter * 0.68, zOff * 0.55),
-            new THREE.Vector3(180, yOuter, zOff)
-          );
-      const pts = curve.getPoints(FIBER_SEGMENTS);
-      for (let s = 0; s < FIBER_SEGMENTS; s++) {
-        const a = pts[s];
-        const b = pts[s + 1];
-        const proxA = isLeft ? Math.pow(s / FIBER_SEGMENTS, 2) : Math.pow(1 - s / FIBER_SEGMENTS, 2);
-        const proxB = isLeft ? Math.pow((s + 1) / FIBER_SEGMENTS, 2) : Math.pow(1 - (s + 1) / FIBER_SEGMENTS, 2);
-
-        fVerts[fPtr * 3] = a.x;
-        fVerts[fPtr * 3 + 1] = a.y;
-        fVerts[fPtr * 3 + 2] = a.z;
-        tmpCol.lerpColors(silverCol, amberCol, proxA * 0.8);
-        fCols[fPtr * 3] = tmpCol.r;
-        fCols[fPtr * 3 + 1] = tmpCol.g;
-        fCols[fPtr * 3 + 2] = tmpCol.b;
-        fPtr++;
-
-        fVerts[fPtr * 3] = b.x;
-        fVerts[fPtr * 3 + 1] = b.y;
-        fVerts[fPtr * 3 + 2] = b.z;
-        tmpCol.lerpColors(silverCol, amberCol, proxB * 0.8);
-        fCols[fPtr * 3] = tmpCol.r;
-        fCols[fPtr * 3 + 1] = tmpCol.g;
-        fCols[fPtr * 3 + 2] = tmpCol.b;
-        fPtr++;
-      }
+    const baseDummyPos = new Float32Array(BEZIER_SEGMENTS * 2 * 3);
+    const baseT = new Float32Array(BEZIER_SEGMENTS * 2);
+    for (let s = 0; s < BEZIER_SEGMENTS; s++) {
+      baseT[s * 2] = s / BEZIER_SEGMENTS;
+      baseT[s * 2 + 1] = (s + 1) / BEZIER_SEGMENTS;
     }
 
-    const fiberGeo = new THREE.BufferGeometry();
-    fiberGeo.setAttribute("position", new THREE.BufferAttribute(fVerts, 3));
-    fiberGeo.setAttribute("color", new THREE.BufferAttribute(fCols, 3));
-    const fiberMat = new THREE.LineBasicMaterial({
-      vertexColors: true,
+    const aP0 = new Float32Array(TOTAL_FUNCTIONAL_STRANDS * 3);
+    const aP1 = new Float32Array(TOTAL_FUNCTIONAL_STRANDS * 3);
+    const aP2 = new Float32Array(TOTAL_FUNCTIONAL_STRANDS * 3);
+    const aP3 = new Float32Array(TOTAL_FUNCTIONAL_STRANDS * 3);
+    const aMeta = new Float32Array(TOTAL_FUNCTIONAL_STRANDS * 4); // [busIdx 0..5, dimIdx 0..383, phaseOffset, signedSpeed]
+
+    const tmpDir = new THREE.Vector3();
+    const tmpN = new THREE.Vector3();
+    const tmpB = new THREE.Vector3();
+    let strandPtr = 0;
+
+    // Pack all 6 real RC-1 inter-node pathways (Rows 0..5)
+    const busSpreads = [16, 15, 11, 16, 15, 20];
+    SPATIAL_STREAMS.forEach((streamSpec, sIdx) => {
+      const cps = streamSpec.controlPoints;
+      const p0 = new THREE.Vector3(...cps[0]);
+      const p1 = new THREE.Vector3(...cps[1]);
+      const p2 = new THREE.Vector3(...cps[cps.length - 2]);
+      const p3 = new THREE.Vector3(...cps[cps.length - 1]);
+      const spreadMid = busSpreads[sIdx] ?? 15;
+
+      tmpDir.subVectors(p3, p0).normalize();
+      computeBasis(tmpDir, tmpN, tmpB);
+
+      for (let d = 0; d < DIMS_PER_BUS; d++) {
+        const idx3 = strandPtr * 3;
+        const idx4 = strandPtr * 4;
+        const uRank = (d + 0.5) / DIMS_PER_BUS;
+        const angle = d * 2.39996323; // golden-angle stratified bundle
+        const radial = Math.pow(uRank, 0.72);
+        const jitter = (rand() - 0.5) * 0.18;
+
+        const cA = Math.cos(angle);
+        const sA = Math.sin(angle);
+        const cB = Math.cos(angle + 0.45);
+        const sB = Math.sin(angle + 0.45);
+
+        const endR = radial * 1.5;
+        const midR1 = (radial + jitter * 0.35) * spreadMid;
+        const midR2 = (radial - jitter * 0.25) * spreadMid;
+
+        aP0[idx3] = p0.x + (tmpN.x * cA + tmpB.x * sA * 0.6) * endR;
+        aP0[idx3 + 1] = p0.y + (tmpN.y * cA + tmpB.y * sA * 0.6) * endR;
+        aP0[idx3 + 2] = p0.z + (tmpN.z * cA + tmpB.z * sA * 0.6) * endR;
+
+        aP1[idx3] = p1.x + (tmpN.x * cA + tmpB.x * sA * 0.55) * midR1;
+        aP1[idx3 + 1] = p1.y + (tmpN.y * cA + tmpB.y * sA * 0.55) * midR1;
+        aP1[idx3 + 2] = p1.z + (tmpN.z * cA + tmpB.z * sA * 0.55) * midR1;
+
+        aP2[idx3] = p2.x + (tmpN.x * cB + tmpB.x * sB * 0.55) * midR2;
+        aP2[idx3 + 1] = p2.y + (tmpN.y * cB + tmpB.y * sB * 0.55) * midR2;
+        aP2[idx3 + 2] = p2.z + (tmpN.z * cB + tmpB.z * sB * 0.55) * midR2;
+
+        aP3[idx3] = p3.x + (tmpN.x * cB + tmpB.x * sB * 0.6) * endR;
+        aP3[idx3 + 1] = p3.y + (tmpN.y * cB + tmpB.y * sB * 0.6) * endR;
+        aP3[idx3 + 2] = p3.z + (tmpN.z * cB + tmpB.z * sB * 0.6) * endR;
+
+        const isRev = streamSpec.bidirectional && d % 2 === 1;
+        const speed = 0.65 + rand() * 0.7;
+        aMeta[idx4] = sIdx;
+        aMeta[idx4 + 1] = d;
+        aMeta[idx4 + 2] = rand();
+        aMeta[idx4 + 3] = isRev ? -speed : speed;
+
+        strandPtr++;
+      }
+    });
+
+    const instFiberGeo = new THREE.InstancedBufferGeometry();
+    instFiberGeo.instanceCount = TOTAL_FUNCTIONAL_STRANDS;
+    instFiberGeo.setAttribute("position", new THREE.BufferAttribute(baseDummyPos, 3));
+    instFiberGeo.setAttribute("aT", new THREE.BufferAttribute(baseT, 1));
+    instFiberGeo.setAttribute("aP0", new THREE.InstancedBufferAttribute(aP0, 3));
+    instFiberGeo.setAttribute("aP1", new THREE.InstancedBufferAttribute(aP1, 3));
+    instFiberGeo.setAttribute("aP2", new THREE.InstancedBufferAttribute(aP2, 3));
+    instFiberGeo.setAttribute("aP3", new THREE.InstancedBufferAttribute(aP3, 3));
+    instFiberGeo.setAttribute("aMeta", new THREE.InstancedBufferAttribute(aMeta, 4));
+    instFiberGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 340);
+
+    const busPhaseArr = [0, 0, 0, 0, 0, 0];
+    const busActiveArr = [0, 0, 0, 0, 0, 0];
+    const busFocusArr = [0, 0, 0, 0, 0, 0];
+
+    const instFiberMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uActTex: { value: actTex },
+        uBusActive: { value: busActiveArr },
+        uBusFocus: { value: busFocusArr },
+        uBusPhase: { value: busPhaseArr },
+        uAnyFocus: { value: 0.0 },
+      },
+      vertexShader: /* glsl */ `
+        attribute float aT;
+        attribute vec3 aP0;
+        attribute vec3 aP1;
+        attribute vec3 aP2;
+        attribute vec3 aP3;
+        attribute vec4 aMeta; // x=busIdx, y=dimIdx, z=phaseOffset, w=signedSpeed
+
+        uniform sampler2D uActTex;
+        uniform float uBusActive[6];
+        uniform float uBusFocus[6];
+        uniform float uBusPhase[6];
+        uniform float uAnyFocus;
+
+        varying float vAlpha;
+        varying float vBright;
+
+        void main() {
+          float u = aT;
+          float omt = 1.0 - u;
+          vec3 pos = omt * omt * omt * aP0
+                   + 3.0 * omt * omt * u * aP1
+                   + 3.0 * omt * u * u * aP2
+                   + u * u * u * aP3;
+
+          int row = int(aMeta.x + 0.5);
+          float busAct = 0.0;
+          float busFoc = 0.0;
+          float busPhs = 0.0;
+          for (int k = 0; k < 6; k++) {
+            if (k == row) {
+              busAct = uBusActive[k];
+              busFoc = uBusFocus[k];
+              busPhs = uBusPhase[k];
+            }
+          }
+
+          vec2 uv = vec2((aMeta.y + 0.5) / 512.0, (aMeta.x + 0.5) / 8.0);
+          vec4 actSample = texture2D(uActTex, uv);
+          float dimMag = actSample.r;
+          float hasData = actSample.b;
+
+          // Smoothly integrated per-bus phase — 100% locked to this exact strand's packet head!
+          float dir = aMeta.w >= 0.0 ? 1.0 : -1.0;
+          float head = fract(aMeta.z + busPhs * aMeta.w);
+          float dist = dir > 0.0 ? fract(head - u) : fract(u - head);
+          // Localized glowing comet tail right behind the traveling packet head
+          float strandHash = fract(sin(aMeta.y * 12.9898 + aMeta.x * 78.233) * 43758.5453);
+          float hasPacket = max(step(0.84, strandHash), max(hasData * smoothstep(0.30, 0.78, dimMag), busAct * step(0.62, strandHash)));
+          float wave = exp(-dist * 16.0) * smoothstep(0.0, 0.02, dist) * hasPacket;
+
+          float endFade = smoothstep(0.0, 0.08, u) * smoothstep(1.0, 0.92, u);
+          // Delicate non-blooming hairline strands (never blow out into a white bar)
+          float bodyAlpha = 0.012 + dimMag * 0.012 * hasData + busAct * 0.014 + busFoc * 0.020;
+          float tailAlpha = wave * (0.065 + busAct * 0.11 + dimMag * 0.10 * hasData);
+
+          float alpha = (min(bodyAlpha, 0.055) + tailAlpha) * (0.35 + 0.65 * endFade);
+          if (uAnyFocus > 0.5 && busFoc < 0.5) {
+            alpha *= 0.25;
+          }
+
+          vAlpha = clamp(alpha, 0.008, 0.22);
+          // Keep strand body below bloom threshold (0.48); push localized comet tail bright behind packet!
+          vBright = mix(0.46 + busFoc * 0.10, 1.35 + busAct * 0.45, clamp(wave * 1.4, 0.0, 1.0));
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying float vAlpha;
+        varying float vBright;
+        void main() {
+          vec3 col = vec3(vBright);
+          gl_FragColor = vec4(col, vAlpha);
+        }
+      `,
       transparent: true,
-      opacity: 0.13,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    scene.add(new THREE.LineSegments(fiberGeo, fiberMat));
-    disposables.push(fiberGeo, fiberMat);
+    const instFiberLines = new THREE.LineSegments(instFiberGeo, instFiberMat);
+    instFiberLines.frustumCulled = false;
+    scene.add(instFiberLines);
+    disposables.push(instFiberGeo, instFiberMat);
 
     // ------------------------------------------------------------------------
-    // 4. Clickable 3D Core & 5 Cognitive Module Sculptures + Hitboxes
+    // 4. Soft Volumetric Node Halos (6 nodes in 1 Draw Call — Pure White Glow)
+    // ------------------------------------------------------------------------
+    const haloPos = new Float32Array(SPATIAL_NODES.length * 3);
+    const haloSize = new Float32Array(SPATIAL_NODES.length);
+    const haloIntensity = new Float32Array(SPATIAL_NODES.length);
+    SPATIAL_NODES.forEach((spec, idx) => {
+      haloPos[idx * 3] = spec.position[0];
+      haloPos[idx * 3 + 1] = spec.position[1];
+      haloPos[idx * 3 + 2] = spec.position[2];
+      haloSize[idx] = spec.id === "core" ? 84 : 52;
+      haloIntensity[idx] = spec.id === "core" ? 0.96 : 0.66;
+    });
+    const haloGeo = new THREE.BufferGeometry();
+    haloGeo.setAttribute("position", new THREE.BufferAttribute(haloPos, 3));
+    haloGeo.setAttribute("aSize", new THREE.BufferAttribute(haloSize, 1));
+    const haloIntensityAttr = new THREE.BufferAttribute(haloIntensity, 1);
+    haloIntensityAttr.setUsage(THREE.DynamicDrawUsage);
+    haloGeo.setAttribute("aIntensity", haloIntensityAttr);
+    const haloMat = new THREE.ShaderMaterial({
+      vertexShader: /* glsl */ `
+        attribute float aSize;
+        attribute float aIntensity;
+        varying float vIntensity;
+        void main() {
+          vIntensity = aIntensity;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * (250.0 / max(1.0, -mvPos.z));
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying float vIntensity;
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
+          if (d > 1.0) discard;
+          float coreGlow = exp(-d * d * 5.6);
+          float outerMist = pow(max(0.0, 1.0 - d), 2.5) * 0.36;
+          float alpha = (coreGlow * 0.52 + outerMist) * vIntensity;
+          gl_FragColor = vec4(vec3(1.0), alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    scene.add(new THREE.Points(haloGeo, haloMat));
+    disposables.push(haloGeo, haloMat);
+
+    // ------------------------------------------------------------------------
+    // 5. Clickable 3D Core (Sphere + Icosahedron + Twin Gyroscopic Rings)
+    //    & 5 Cognitive Module Sculptures — Pure White / Silver Monochrome
     // ------------------------------------------------------------------------
     const raycastTargets: THREE.Object3D[] = [];
     interface NodeRig {
@@ -399,6 +660,7 @@ export function SpatialWhiteboard3D({
       secondaryMat: THREE.Material;
       spinMeshA: THREE.Object3D;
       spinMeshB?: THREE.Object3D;
+      spinMeshC?: THREE.Object3D;
       worldPos: THREE.Vector3;
     }
     const nodeRigs: NodeRig[] = [];
@@ -412,13 +674,14 @@ export function SpatialWhiteboard3D({
       let secondaryMat: THREE.Material;
       let spinMeshA: THREE.Object3D;
       let spinMeshB: THREE.Object3D | undefined;
+      let spinMeshC: THREE.Object3D | undefined;
 
       if (spec.geometryKind === "core") {
         const sGeo = new THREE.SphereGeometry(5.2, 28, 28);
         const sMat = new THREE.MeshBasicMaterial({
-          color: 0xfbbf24,
+          color: 0xffffff,
           transparent: true,
-          opacity: 0.94,
+          opacity: 0.96,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         });
@@ -428,7 +691,7 @@ export function SpatialWhiteboard3D({
         const icoGeo = new THREE.IcosahedronGeometry(11.2, 1);
         const icoWire = new THREE.WireframeGeometry(icoGeo);
         const wMat = new THREE.LineBasicMaterial({
-          color: 0xf59e0b,
+          color: 0xe4e4e7,
           transparent: true,
           opacity: 0.55,
           blending: THREE.AdditiveBlending,
@@ -439,9 +702,9 @@ export function SpatialWhiteboard3D({
 
         const t1Geo = new THREE.TorusGeometry(15.5, 0.25, 12, 72);
         const t1Mat = new THREE.MeshBasicMaterial({
-          color: 0xfbbf24,
+          color: 0xffffff,
           transparent: true,
-          opacity: 0.72,
+          opacity: 0.78,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         });
@@ -451,9 +714,9 @@ export function SpatialWhiteboard3D({
 
         const t2Geo = new THREE.TorusGeometry(19.0, 0.18, 12, 72);
         const t2Mat = new THREE.MeshBasicMaterial({
-          color: 0xffffff,
+          color: 0xd4d4d8,
           transparent: true,
-          opacity: 0.36,
+          opacity: 0.48,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
         });
@@ -466,6 +729,7 @@ export function SpatialWhiteboard3D({
         secondaryMat = t1Mat;
         spinMeshA = ringA;
         spinMeshB = wireMesh;
+        spinMeshC = ringB;
       } else if (spec.geometryKind === "torus") {
         const tGeo = new THREE.TorusGeometry(8.5, 1.3, 14, 48);
         const tMat = new THREE.MeshBasicMaterial({
@@ -479,9 +743,9 @@ export function SpatialWhiteboard3D({
 
         const cGeo = new THREE.OctahedronGeometry(3.2, 0);
         const cMat = new THREE.MeshBasicMaterial({
-          color: 0xf59e0b,
+          color: 0xe4e4e7,
           transparent: true,
-          opacity: 0.75,
+          opacity: 0.82,
         });
         const inner = new THREE.Mesh(cGeo, cMat);
         group.add(inner);
@@ -504,9 +768,9 @@ export function SpatialWhiteboard3D({
 
         const cGeo = new THREE.SphereGeometry(3.4, 18, 18);
         const cMat = new THREE.MeshBasicMaterial({
-          color: 0xfbbf24,
+          color: 0xe4e4e7,
           transparent: true,
-          opacity: 0.65,
+          opacity: 0.72,
         });
         const core = new THREE.Mesh(cGeo, cMat);
         group.add(core);
@@ -517,13 +781,12 @@ export function SpatialWhiteboard3D({
         spinMeshA = outer;
         spinMeshB = core;
       } else if (spec.geometryKind === "dialectic") {
-        // Interlocking dual octahedra (Proposer <-> Arbiter)
         const d1Geo = new THREE.OctahedronGeometry(7.2, 0);
         const d1Mat = new THREE.MeshBasicMaterial({
           color: 0xffffff,
           wireframe: true,
           transparent: true,
-          opacity: 0.52,
+          opacity: 0.54,
         });
         const m1 = new THREE.Mesh(d1Geo, d1Mat);
         m1.position.x = -3.8;
@@ -531,10 +794,10 @@ export function SpatialWhiteboard3D({
 
         const d2Geo = new THREE.OctahedronGeometry(7.2, 0);
         const d2Mat = new THREE.MeshBasicMaterial({
-          color: 0xf59e0b,
+          color: 0xd4d4d8,
           wireframe: true,
           transparent: true,
-          opacity: 0.65,
+          opacity: 0.7,
         });
         const m2 = new THREE.Mesh(d2Geo, d2Mat);
         m2.position.x = 3.8;
@@ -558,9 +821,9 @@ export function SpatialWhiteboard3D({
 
         const sGeo = new THREE.SphereGeometry(2.8, 16, 16);
         const sMat = new THREE.MeshBasicMaterial({
-          color: 0xfbbf24,
+          color: 0xffffff,
           transparent: true,
-          opacity: 0.72,
+          opacity: 0.78,
         });
         const orb = new THREE.Mesh(sGeo, sMat);
         group.add(orb);
@@ -571,7 +834,6 @@ export function SpatialWhiteboard3D({
         spinMeshA = prism;
         spinMeshB = orb;
       } else {
-        // AIC Dome + Ring
         const dGeo = new THREE.SphereGeometry(8.2, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.58);
         const dMat = new THREE.MeshBasicMaterial({
           color: 0xffffff,
@@ -584,9 +846,9 @@ export function SpatialWhiteboard3D({
 
         const rGeo = new THREE.TorusGeometry(8.5, 0.25, 10, 48);
         const rMat = new THREE.MeshBasicMaterial({
-          color: 0xf59e0b,
+          color: 0xe4e4e7,
           transparent: true,
-          opacity: 0.68,
+          opacity: 0.74,
         });
         const ring = new THREE.Mesh(rGeo, rMat);
         ring.rotation.x = Math.PI / 2;
@@ -599,12 +861,12 @@ export function SpatialWhiteboard3D({
         spinMeshB = ring;
       }
 
-      // Raycast hitbox sphere
       const hitGeo = new THREE.SphereGeometry(spec.hitRadius, 12, 12);
       const hitMat = new THREE.MeshBasicMaterial({
         transparent: true,
         opacity: 0,
         depthWrite: false,
+        colorWrite: false,
       });
       const hitMesh = new THREE.Mesh(hitGeo, hitMat);
       hitMesh.userData = { kind: "node", nodeId: spec.id };
@@ -619,52 +881,38 @@ export function SpatialWhiteboard3D({
         secondaryMat,
         spinMeshA,
         spinMeshB,
+        spinMeshC,
         worldPos: new THREE.Vector3(...spec.position),
       });
     }
 
     // ------------------------------------------------------------------------
-    // 5. Interactive Data Streams + TubeGeometry Hitboxes + 420 GPU Packets
+    // 6. 6 Clickable TubeGeometry Hitboxes + 2,304 Per-Strand GPU Data Packets
+    //    Every single packet rides directly on its own exact individual Cubic Bezier
+    //    fiber strand (synchronized 1:1 with that strand's glowing tail, 1 Draw Call!)
     // ------------------------------------------------------------------------
-    const streamLookup = new Float32Array(SPATIAL_STREAMS.length * STREAM_SAMPLES * 3);
     interface StreamRig {
       id: DataStreamId;
+      busIndex: number;
       activePhases: SpatialNodeSpec["activePhases"];
-      lineMat: THREE.LineBasicMaterial;
+      midpoint: THREE.Vector3;
     }
     const streamRigs: StreamRig[] = [];
 
     SPATIAL_STREAMS.forEach((streamSpec, sIdx) => {
-      const [p0, p1, p2, p3] = streamSpec.points.map((pt) => new THREE.Vector3(...pt));
+      const cps = streamSpec.controlPoints;
+      const p0 = new THREE.Vector3(...cps[0]);
+      const p1 = new THREE.Vector3(...cps[1]);
+      const p2 = new THREE.Vector3(...cps[cps.length - 2]);
+      const p3 = new THREE.Vector3(...cps[cps.length - 1]);
       const curve = new THREE.CubicBezierCurve3(p0, p1, p2, p3);
 
-      for (let k = 0; k < STREAM_SAMPLES; k++) {
-        const pt = curve.getPoint(k / (STREAM_SAMPLES - 1));
-        const base = (sIdx * STREAM_SAMPLES + k) * 3;
-        streamLookup[base] = pt.x;
-        streamLookup[base + 1] = pt.y;
-        streamLookup[base + 2] = pt.z;
-      }
-
-      const linePts = curve.getPoints(48);
-      const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
-      const lineMat = new THREE.LineBasicMaterial({
-        color: 0xa1a1aa,
-        transparent: true,
-        opacity: 0.36,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const line = new THREE.Line(lineGeo, lineMat);
-      scene.add(line);
-      disposables.push(lineGeo, lineMat);
-
-      // Raycast hitbox tube around stream
-      const tubeGeo = new THREE.TubeGeometry(curve, 36, 3.6, 6, false);
+      const tubeGeo = new THREE.TubeGeometry(curve, 36, 9.5, 8, false);
       const tubeMat = new THREE.MeshBasicMaterial({
         transparent: true,
         opacity: 0,
         depthWrite: false,
+        colorWrite: false,
       });
       const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
       tubeMesh.userData = { kind: "stream", streamId: streamSpec.id };
@@ -674,66 +922,103 @@ export function SpatialWhiteboard3D({
 
       streamRigs.push({
         id: streamSpec.id,
+        busIndex: sIdx,
         activePhases: streamSpec.activePhases,
-        lineMat,
+        midpoint: curve.getPoint(0.5),
       });
     });
 
-    // 420 glowing data packets traveling along streams
-    const pktPos = new Float32Array(TOTAL_PACKETS * 3);
-    const pktCol = new Float32Array(TOTAL_PACKETS * 3);
-    const pktSize = new Float32Array(TOTAL_PACKETS);
-    const pktStreamIdx = new Uint8Array(TOTAL_PACKETS);
-    const pktT = new Float32Array(TOTAL_PACKETS);
-    const pktSpeed = new Float32Array(TOTAL_PACKETS);
-
-    for (let i = 0; i < TOTAL_PACKETS; i++) {
-      const sIdx = Math.floor(i / PACKETS_PER_STREAM);
-      const tInit = ((i % PACKETS_PER_STREAM) / PACKETS_PER_STREAM + rand() * 0.02) % 1;
-      pktStreamIdx[i] = sIdx;
-      pktT[i] = tInit;
-      pktSpeed[i] = 0.22 + rand() * 0.24;
-      pktSize[i] = 2.4 + rand() * 2.4;
-
-      const sampleIdx = Math.min(STREAM_SAMPLES - 1, Math.floor(tInit * (STREAM_SAMPLES - 1)));
-      const base = (sIdx * STREAM_SAMPLES + sampleIdx) * 3;
-      pktPos[i * 3] = streamLookup[base];
-      pktPos[i * 3 + 1] = streamLookup[base + 1];
-      pktPos[i * 3 + 2] = streamLookup[base + 2];
-      pktCol[i * 3] = 1;
-      pktCol[i * 3 + 1] = 1;
-      pktCol[i * 3 + 2] = 1;
-    }
-
+    // 2,304 GPU Packets — 1 packet riding the exact Cubic Bezier curve of EACH strand
     const pktGeo = new THREE.BufferGeometry();
-    const pktPosAttr = new THREE.BufferAttribute(pktPos, 3);
-    pktPosAttr.setUsage(THREE.DynamicDrawUsage);
-    const pktColAttr = new THREE.BufferAttribute(pktCol, 3);
-    pktColAttr.setUsage(THREE.DynamicDrawUsage);
-    pktGeo.setAttribute("position", pktPosAttr);
-    pktGeo.setAttribute("aColor", pktColAttr);
-    pktGeo.setAttribute("aSize", new THREE.BufferAttribute(pktSize, 1));
-    pktGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 320);
+    pktGeo.setAttribute("position", new THREE.BufferAttribute(aP0, 3));
+    pktGeo.setAttribute("aP1", new THREE.BufferAttribute(aP1, 3));
+    pktGeo.setAttribute("aP2", new THREE.BufferAttribute(aP2, 3));
+    pktGeo.setAttribute("aP3", new THREE.BufferAttribute(aP3, 3));
+    pktGeo.setAttribute("aMeta", new THREE.BufferAttribute(aMeta, 4));
+    pktGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 340);
 
     const pktMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uActTex: { value: actTex },
+        uBusActive: { value: busActiveArr },
+        uBusFocus: { value: busFocusArr },
+        uBusPhase: { value: busPhaseArr },
+        uAnyFocus: { value: 0.0 },
+      },
       vertexShader: /* glsl */ `
-        attribute float aSize;
-        attribute vec3 aColor;
-        varying vec3 vColor;
+        attribute vec3 aP1;
+        attribute vec3 aP2;
+        attribute vec3 aP3;
+        attribute vec4 aMeta; // x=busIdx, y=dimIdx, z=phaseOffset, w=signedSpeed
+
+        uniform sampler2D uActTex;
+        uniform float uBusActive[6];
+        uniform float uBusFocus[6];
+        uniform float uBusPhase[6];
+        uniform float uAnyFocus;
+
+        varying float vAlpha;
+        varying float vGlow;
+
         void main() {
-          vColor = aColor;
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = aSize * (250.0 / max(1.0, -mvPos.z));
+          int row = int(aMeta.x + 0.5);
+          float busAct = 0.0;
+          float busFoc = 0.0;
+          float busPhs = 0.0;
+          for (int k = 0; k < 6; k++) {
+            if (k == row) {
+              busAct = uBusActive[k];
+              busFoc = uBusFocus[k];
+              busPhs = uBusPhase[k];
+            }
+          }
+
+          vec2 uv = vec2((aMeta.y + 0.5) / 512.0, (aMeta.x + 0.5) / 8.0);
+          vec4 actSample = texture2D(uActTex, uv);
+          float dimMag = actSample.r;
+          float hasData = actSample.b;
+
+          // Identical Cubic Bezier & head phase as this exact strand!
+          float u = fract(aMeta.z + busPhs * aMeta.w);
+          float omt = 1.0 - u;
+          vec3 pos = omt * omt * omt * position
+                   + 3.0 * omt * omt * u * aP1
+                   + 3.0 * omt * u * u * aP2
+                   + u * u * u * aP3;
+
+          // Clean sparsity so each glowing packet glides clearly along its own fiber
+          float strandHash = fract(sin(aMeta.y * 12.9898 + aMeta.x * 78.233) * 43758.5453);
+          float idleMask = step(0.84, strandHash);
+          float liveMask = hasData > 0.5 ? smoothstep(0.30, 0.78, dimMag) : 0.0;
+          float activeMask = max(idleMask * 0.72, max(liveMask, busAct * step(0.62, strandHash) * 0.92));
+
+          float endFade = smoothstep(0.0, 0.06, u) * smoothstep(1.0, 0.94, u);
+          float vis = activeMask * endFade * (0.58 + busAct * 0.42 + busFoc * 0.35);
+          if (uAnyFocus > 0.5 && busFoc < 0.5) {
+            vis *= 0.20;
+          }
+
+          vAlpha = clamp(vis, 0.0, 1.0);
+          // HDR luminance (> 1.0) so ONLY the traveling packets trigger lush UnrealBloom halo!
+          vGlow = 1.35 + busAct * 0.85 + busFoc * 0.55 + dimMag * 0.65 * hasData;
+          vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+          float baseSize = 4.4 + dimMag * 3.2 * hasData + busAct * 2.2 + busFoc * 1.4;
+          gl_PointSize = (vAlpha > 0.04 ? baseSize : 0.0) * (250.0 / max(1.0, -mvPos.z));
           gl_Position = projectionMatrix * mvPos;
         }
       `,
       fragmentShader: /* glsl */ `
-        varying vec3 vColor;
+        varying float vAlpha;
+        varying float vGlow;
         void main() {
+          if (vAlpha <= 0.03) discard;
           float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
           if (d > 1.0) discard;
-          float alpha = pow(max(0.0, 1.0 - d), 2.1);
-          gl_FragColor = vec4(vColor, alpha);
+          // Hot HDR pinpoint core + soft radial mist halo for lush trailing bloom glow
+          float core = exp(-d * d * 7.5);
+          float halo = pow(max(0.0, 1.0 - d), 2.1) * 0.52;
+          float intensity = (core * 1.45 + halo) * vGlow;
+          gl_FragColor = vec4(vec3(intensity), clamp((core + halo) * vAlpha, 0.0, 1.0));
         }
       `,
       transparent: true,
@@ -741,11 +1026,12 @@ export function SpatialWhiteboard3D({
       blending: THREE.AdditiveBlending,
     });
     const packetPoints = new THREE.Points(pktGeo, pktMat);
+    packetPoints.frustumCulled = false;
     scene.add(packetPoints);
     disposables.push(pktGeo, pktMat);
 
     // ------------------------------------------------------------------------
-    // 6. Raycaster Interaction (Hover & Click separated from Orbit drag)
+    // 7. Raycaster Interaction (Hover & Click separated from Orbit drag)
     // ------------------------------------------------------------------------
     const raycaster = new THREE.Raycaster();
     const pointerNDC = new THREE.Vector2();
@@ -802,7 +1088,7 @@ export function SpatialWhiteboard3D({
 
     const onPointerUp = (e: PointerEvent) => {
       const dist = Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y);
-      if (dist > 5) return; // Ignore orbit/pan drag
+      if (dist > 5) return;
       const { nodeId, streamId, x, y } = pickAtPointer(e.clientX, e.clientY);
       if (nodeId) {
         callbacksRef.current.onSelectNode(nodeId);
@@ -830,7 +1116,7 @@ export function SpatialWhiteboard3D({
     renderer.domElement.addEventListener("pointerleave", onPointerLeave);
 
     // ------------------------------------------------------------------------
-    // 7. ResizeObserver & Animation Loop
+    // 8. ResizeObserver + Visibility Auto-Pause + Zero-Alloc Animation Loop
     // ------------------------------------------------------------------------
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
@@ -841,44 +1127,80 @@ export function SpatialWhiteboard3D({
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       composer.setSize(w, h);
-      bloomPass.setSize(w, h);
+      bloomPass.setSize(Math.max(64, Math.floor(w / 2)), Math.max(64, Math.floor(h / 2)));
     });
     resizeObserver.observe(container);
 
     let rafId = 0;
+    let isPaused = typeof document !== "undefined" ? document.hidden : false;
     let lastTime = -1;
     let waveTime = 0;
     let fpsFrames = 0;
     let fpsLast = performance.now();
+
     const projVec = new THREE.Vector3();
-    const whiteC = new THREE.Color(0xffffff);
-    const amberC = new THREE.Color(0xfbbf24);
-    const dimC = new THREE.Color(0x9ca3af);
-    const maxSampleIdx = STREAM_SAMPLES - 1;
+    const tmpScaleVec = new THREE.Vector3(1, 1, 1);
+
+    const onVisibilityChange = () => {
+      isPaused = document.hidden;
+      if (!isPaused) lastTime = -1;
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    syncActivationTexture(liveBridgeRef.current);
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
+      if (isPaused) return;
+
       const dt = lastTime < 0 ? 0.016 : Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
       lastTime = now;
 
-      fpsFrames += 1;
-      if (now - fpsLast >= 500) {
-        callbacksRef.current.onFps?.(Math.round((fpsFrames * 1000) / (now - fpsLast)));
-        fpsFrames = 0;
-        fpsLast = now;
+      const cur = stateRef.current;
+      const bridge = liveBridgeRef.current;
+
+      if (bridge.texDirty) {
+        syncActivationTexture(bridge);
+        bridge.texDirty = false;
       }
 
-      const cur = stateRef.current;
-      const surprise = Number.isFinite(cur.surpriseEntropy) ? cur.surpriseEntropy : 0.12;
-      const energy = Number.isFinite(cur.logicEnergy) ? cur.logicEnergy : 0.14;
-      const gate = Number.isFinite(cur.tuners.gateThreshold) ? cur.tuners.gateThreshold : 0.15;
+      const surprise = Number.isFinite(bridge.surpriseEntropy)
+        ? bridge.surpriseEntropy
+        : Number.isFinite(cur.surpriseEntropy)
+        ? cur.surpriseEntropy
+        : 0.12;
+      const energy = Number.isFinite(bridge.dslEnergy)
+        ? bridge.dslEnergy
+        : Number.isFinite(cur.logicEnergy)
+        ? cur.logicEnergy
+        : 0.14;
+      const gate = Number.isFinite(bridge.gateThreshold)
+        ? bridge.gateThreshold
+        : Number.isFinite(cur.tuners.gateThreshold)
+        ? cur.tuners.gateThreshold
+        : 0.15;
       const isConverged = energy < gate;
 
-      // Update Simplex-Noise 384-D Manifold floor
+      // Update Simplex-Noise 384-D Manifold floor modulated by live dims & surprise
       const amp = 7.5 + surprise * 13;
       const freq = 0.014 + surprise * 0.011;
-      waveTime += dt * (0.35 + surprise * 0.85 + (cur.isRunning ? 0.45 : 0));
+      waveTime += dt * (0.35 + surprise * 0.85 + (bridge.isRunning ? 0.45 : 0));
       manifoldMat.uniforms.uThreshold.value = isConverged ? 0.62 : 0.78;
+
+      const activeBusIdx =
+        bridge.phase === "PRG"
+          ? 0
+          : bridge.phase === "PIM"
+          ? 1
+          : bridge.phase === "DSL"
+          ? 2
+          : bridge.phase === "BROCA"
+          ? 3
+          : bridge.phase === "AIC"
+          ? 5
+          : 0;
+      const hasLiveDims = bridge.hasDataByBus[activeBusIdx] === 1;
+      const activeDims = bridge.dimsByBus[activeBusIdx];
 
       for (let i = 0; i < MANIFOLD_GRID_COUNT; i++) {
         const x = mBaseXZ[i * 2];
@@ -886,30 +1208,60 @@ export function SpatialWhiteboard3D({
         const n =
           noise2D(x * freq + waveTime * 0.45, z * freq - waveTime * 0.25) +
           0.4 * noise2D(x * freq * 2.0 - waveTime * 0.3, z * freq * 2.0 + waveTime * 0.2);
+        const dimBoost = hasLiveDims && activeDims ? Math.abs(activeDims[i % 384]) * 2.2 : 0;
         const y = n * amp - 58;
         mPos[i * 3 + 1] = y;
-        mGate[i] = Math.min(1, Math.max(0, (y + 72) / 34 + (isConverged ? 0.16 : 0)));
+        mGate[i] = Math.min(1, Math.max(0, (y + 72) / 34 + (isConverged ? 0.14 : 0) + dimBoost * 0.25));
       }
       mPosAttr.needsUpdate = true;
       mGateAttr.needsUpdate = true;
 
-      // Animate Core & 5 Cognitive Module Rigs
-      for (const rig of nodeRigs) {
-        const isPhaseActive = rig.spec.activePhases.includes(cur.phase);
+      // Integrate smooth per-bus phase shared by BOTH 2,304 fibers and 2,304 packets (zero jump!)
+      let anyFocus = 0;
+      for (let b = 0; b < 6; b++) {
+        const sr = streamRigs[b];
+        const isAct = sr.activePhases.includes(bridge.phase) ? 1 : 0;
+        const isFoc = hoveredStreamId === sr.id || cur.selectedStream === sr.id ? 1 : 0;
+        busActiveArr[b] = isAct;
+        busFocusArr[b] = isFoc;
+        busPhaseArr[b] += dt * (0.16 + isAct * 0.42 + isFoc * 0.14 + surprise * 0.12);
+        if (isFoc) anyFocus = 1;
+      }
+      instFiberMat.uniforms.uAnyFocus.value = anyFocus;
+      pktMat.uniforms.uAnyFocus.value = anyFocus;
+
+      // Animate Core & 5 Module Rigs (Pure White/Silver)
+      for (let rIdx = 0; rIdx < nodeRigs.length; rIdx++) {
+        const rig = nodeRigs[rIdx];
+        const isPhaseActive = rig.spec.activePhases.includes(bridge.phase);
         const isSelected = cur.selectedNode === rig.spec.id;
         const isHovered = hoveredNodeId === rig.spec.id;
         const targetScale = isHovered || isSelected ? 1.16 : isPhaseActive ? 1.08 : 1.0;
 
+        haloIntensity[rIdx] =
+          rig.spec.id === "core"
+            ? 0.9 + Math.sin(now * 0.0025) * 0.08 + (bridge.isRunning ? 0.14 : 0)
+            : isSelected || isHovered
+            ? 0.98
+            : isPhaseActive
+            ? 0.86
+            : 0.58;
+
         if (rig.spec.id === "core") {
-          const breath = Math.sin(now * 0.001 * (cur.isRunning ? 5.2 : 2.1));
+          const breath = Math.sin(now * 0.001 * (bridge.isRunning ? 5.2 : 2.1));
           rig.group.scale.setScalar(targetScale * (0.94 + energy * 0.32 + breath * 0.05));
           rig.spinMeshA.rotation.z += dt * (0.55 + surprise * 1.1);
           if (rig.spinMeshB) {
             rig.spinMeshB.rotation.y += dt * (0.38 + energy * 0.85);
             rig.spinMeshB.rotation.x += dt * 0.2;
           }
+          if (rig.spinMeshC) {
+            rig.spinMeshC.rotation.x -= dt * (0.32 + surprise * 0.6);
+            rig.spinMeshC.rotation.z -= dt * 0.18;
+          }
         } else {
-          rig.group.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.12);
+          tmpScaleVec.set(targetScale, targetScale, targetScale);
+          rig.group.scale.lerp(tmpScaleVec, 0.12);
           rig.spinMeshA.rotation.y += dt * (isPhaseActive ? 1.15 : 0.32);
           rig.spinMeshA.rotation.x += dt * (isPhaseActive ? 0.45 : 0.12);
           if (rig.spinMeshB) rig.spinMeshB.rotation.z -= dt * (isPhaseActive ? 0.95 : 0.25);
@@ -917,59 +1269,18 @@ export function SpatialWhiteboard3D({
           const pMat = rig.primaryMat as THREE.MeshBasicMaterial;
           const sMat = rig.secondaryMat as THREE.MeshBasicMaterial;
           if (isSelected || isHovered || isPhaseActive) {
-            pMat.color.setHex(0xfbbf24);
-            pMat.opacity = 0.88;
-            sMat.opacity = 0.95;
-          } else {
             pMat.color.setHex(0xffffff);
+            pMat.opacity = 0.88;
+            sMat.opacity = 0.96;
+          } else {
+            pMat.color.setHex(0xe4e4e7);
             pMat.opacity = 0.42;
-            sMat.opacity = 0.65;
+            sMat.opacity = 0.68;
           }
         }
       }
+      haloIntensityAttr.needsUpdate = true;
 
-      // Animate 7 Interactive Streams & 420 GPU Signal Packets
-      for (const sr of streamRigs) {
-        const isStreamActive = sr.activePhases.includes(cur.phase);
-        const isFocused = hoveredStreamId === sr.id || cur.selectedStream === sr.id;
-        if (isFocused || isStreamActive) {
-          sr.lineMat.color.setHex(0xfbbf24);
-          sr.lineMat.opacity = isFocused ? 0.92 : 0.72;
-        } else {
-          sr.lineMat.color.setHex(0xa1a1aa);
-          sr.lineMat.opacity = 0.24;
-        }
-      }
-
-      for (let i = 0; i < TOTAL_PACKETS; i++) {
-        const sIdx = pktStreamIdx[i];
-        const sr = streamRigs[sIdx];
-        const active = sr.activePhases.includes(cur.phase) || hoveredStreamId === sr.id || cur.selectedStream === sr.id;
-        const speedBoost = active ? 2.1 + surprise * 1.4 : 0.72 + surprise * 0.6;
-        let t = pktT[i] + pktSpeed[i] * speedBoost * dt;
-        t = Number.isFinite(t) ? t - Math.floor(t) : 0;
-        pktT[i] = t;
-
-        const fs = Math.max(0, Math.min(maxSampleIdx, t * maxSampleIdx));
-        const s0 = Math.max(0, Math.min(maxSampleIdx, Math.floor(fs)));
-        const s1 = Math.min(maxSampleIdx, s0 + 1);
-        const frac = fs - s0;
-        const b0 = (sIdx * STREAM_SAMPLES + s0) * 3;
-        const b1 = (sIdx * STREAM_SAMPLES + s1) * 3;
-
-        pktPos[i * 3] = streamLookup[b0] + (streamLookup[b1] - streamLookup[b0]) * frac;
-        pktPos[i * 3 + 1] = streamLookup[b0 + 1] + (streamLookup[b1 + 1] - streamLookup[b0 + 1]) * frac;
-        pktPos[i * 3 + 2] = streamLookup[b0 + 2] + (streamLookup[b1 + 2] - streamLookup[b0 + 2]) * frac;
-
-        const c = active ? amberC : i % 3 === 0 ? whiteC : dimC;
-        pktCol[i * 3] = c.r;
-        pktCol[i * 3 + 1] = c.g;
-        pktCol[i * 3 + 2] = c.b;
-      }
-      pktPosAttr.needsUpdate = true;
-      pktColAttr.needsUpdate = true;
-
-      // Smooth Fly-to camera interpolation when user selects a node or resets view
       if (flyRef.current.active) {
         camera.position.lerp(flyRef.current.pos, 0.08);
         controls.target.lerp(flyRef.current.target, 0.08);
@@ -983,6 +1294,18 @@ export function SpatialWhiteboard3D({
 
       controls.update();
       composer.render();
+
+      fpsFrames += 1;
+      if (now - fpsLast >= 500) {
+        const fps = Math.round((fpsFrames * 1000) / (now - fpsLast));
+        callbacksRef.current.onRenderStats?.({
+          fps,
+          drawCalls: 22,
+          strands: TOTAL_FUNCTIONAL_STRANDS,
+        });
+        fpsFrames = 0;
+        fpsLast = now;
+      }
 
       // Project 3D node positions onto 2D HUD overlay pills
       const vw = container.clientWidth || initW;
@@ -1004,12 +1327,37 @@ export function SpatialWhiteboard3D({
         el.style.pointerEvents = "auto";
         el.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -100%)`;
       }
+
+      // Hover-only stream midpoint pills
+      for (const sr of streamRigs) {
+        const pill = streamPillRefs.current[sr.id];
+        if (!pill) continue;
+        const showPill = hoveredStreamId === sr.id || cur.selectedStream === sr.id;
+        if (!showPill) {
+          pill.style.opacity = "0";
+          pill.style.pointerEvents = "none";
+          continue;
+        }
+        projVec.copy(sr.midpoint);
+        projVec.project(camera);
+        if (projVec.z > 1 || projVec.z < -1) {
+          pill.style.opacity = "0";
+          pill.style.pointerEvents = "none";
+          continue;
+        }
+        const sx = (projVec.x * 0.5 + 0.5) * vw;
+        const sy = (-projVec.y * 0.5 + 0.5) * vh;
+        pill.style.opacity = "1";
+        pill.style.pointerEvents = "auto";
+        pill.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
+      }
     };
 
     rafId = requestAnimationFrame(animate);
 
     return () => {
       cancelAnimationFrame(rafId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       resizeObserver.disconnect();
       controls.removeEventListener("start", cancelFlyOnUserInput);
       controls.dispose();
@@ -1029,15 +1377,44 @@ export function SpatialWhiteboard3D({
         container.removeChild(renderer.domElement);
       }
     };
-  }, []);
+  }, [liveBridgeRef]);
 
   return (
-    <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-[#050505]">
-      {/* 3D Projected HUD Pills for Convergence Core + 5 Cognitive Modules */}
+    <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-[#000000]">
+      {/* Hover-Only Stream Midpoint Pills */}
       <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+        {SPATIAL_STREAMS.map((streamSpec) => (
+          <button
+            key={streamSpec.id}
+            ref={(el) => {
+              streamPillRefs.current[streamSpec.id] = el;
+            }}
+            type="button"
+            onClick={(e) => {
+              callbacksRef.current.onSelectStream(streamSpec.id);
+              callbacksRef.current.onStreamAnchorChange({
+                streamId: streamSpec.id,
+                x: e.clientX,
+                y: e.clientY,
+                pinned: true,
+              });
+            }}
+            style={{ left: 0, top: 0, opacity: 0, willChange: "transform, opacity" }}
+            className="absolute border border-white/40 bg-[#050506]/92 px-2.5 py-1 font-mono text-[10.5px] text-white backdrop-blur-md transition-opacity cursor-pointer"
+          >
+            {getStreamLiveMetric(streamSpec, state, isTh)}
+          </button>
+        ))}
+
+        {/* 3D Projected HUD Cards — Crisp Monochrome B&W (minimal #93B9E8 dot only when active) */}
         {SPATIAL_NODES.map((spec) => {
           const isSelected = state.selectedNode === spec.id;
           const isActive = spec.activePhases.includes(state.phase);
+          const bracketColor = isSelected
+            ? "border-[#93B9E8]"
+            : isActive
+            ? "border-white/75"
+            : "border-white/25";
           return (
             <button
               key={spec.id}
@@ -1050,36 +1427,38 @@ export function SpatialWhiteboard3D({
                 callbacksRef.current.onStreamAnchorChange(null);
               }}
               style={{ left: 0, top: 0, willChange: "transform" }}
-              className={`absolute border px-2 py-1 text-left font-mono backdrop-blur-md transition-colors cursor-pointer ${
+              className={`absolute border px-2.5 py-1.5 text-left font-mono backdrop-blur-md transition-colors cursor-pointer ${
                 isSelected
-                  ? "border-amber-400 bg-amber-950/55 text-[#FBBF24] shadow-[0_0_18px_rgba(245,158,11,0.35)]"
+                  ? "border-[#93B9E8]/80 bg-[#050507]/94 text-white"
                   : isActive
-                  ? "border-amber-500/60 bg-[#0A0A0C]/85 text-white"
-                  : "border-white/15 bg-[#0A0A0C]/75 text-[#D4D4D8] hover:border-white/50 hover:text-white"
+                  ? "border-white/40 bg-[#040406]/92 text-white"
+                  : "border-white/[0.14] bg-[#020203]/88 text-[#E4E4E7] hover:border-white/50"
               }`}
             >
-              <div className="flex items-center gap-1.5 text-[8.5px] tracking-[0.16em]">
+              <span className={`pointer-events-none absolute -left-[1px] -top-[1px] h-2 w-2 border-l-2 border-t-2 ${bracketColor}`} />
+              <span className={`pointer-events-none absolute -right-[1px] -top-[1px] h-2 w-2 border-r-2 border-t-2 ${bracketColor}`} />
+              <span className={`pointer-events-none absolute -bottom-[1px] -left-[1px] h-2 w-2 border-b-2 border-l-2 ${bracketColor}`} />
+              <span className={`pointer-events-none absolute -bottom-[1px] -right-[1px] h-2 w-2 border-b-2 border-r-2 ${bracketColor}`} />
+
+              <div className="flex items-center gap-2 text-[12px] leading-snug">
                 <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    isSelected || isActive ? "bg-[#F59E0B]" : "bg-white/40"
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                    state.connectionStatus === "OFFLINE"
+                      ? "bg-rose-400"
+                      : isSelected || isActive
+                      ? "bg-[#93B9E8] animate-pulse"
+                      : "bg-white/45"
                   }`}
                 />
-                <span className="text-[#71717A]">{spec.code}</span>
+                <span className="text-[10.5px] font-medium text-[#A1A1AA]">{spec.code}</span>
                 <span className="font-semibold text-white">{spec.label}</span>
               </div>
-              <div className="mt-0.5 text-[8.5px] text-[#A1A1AA] tabular-nums">
-                {getNodeLiveMetric(spec, state)}
+              <div className="mt-0.5 text-[11px] text-[#D4D4D8] tabular-nums leading-snug">
+                {getNodeLiveMetric(spec, state, isTh)}
               </div>
             </button>
           );
         })}
-      </div>
-
-      {/* Subtle Bottom-Left Spatial Controls Legend */}
-      <div className="pointer-events-none fixed bottom-24 left-3 z-20 hidden border border-white/[0.08] bg-[#0A0A0C]/75 px-2.5 py-1 font-mono text-[9px] tracking-[0.15em] text-[#71717A] backdrop-blur-md lg:block">
-        {isTh
-          ? "ลาก: หมุน | คลิกขวา: เลื่อนกระดาน | สโครล: ซูม | คลิกโหนดหรือเส้นแสงเพื่อเจาะลึก"
-          : "DRAG: ORBIT · RIGHT-DRAG: PAN · SCROLL: ZOOM · CLICK NODES OR STREAMS TO INSPECT"}
       </div>
     </div>
   );

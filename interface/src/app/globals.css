@@ -7,8 +7,9 @@
   --color-foreground: #F5F5F5;
   --color-silver: #A1A1AA;
   --color-muted: #525252;
-  --font-sans: var(--font-inter), var(--font-thai), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), var(--font-thai), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-inter), var(--font-ibm-thai), var(--font-thai), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), var(--font-ibm-thai), var(--font-thai), ui-monospace, SFMono-Regular, monospace;
+  --font-thai-ui: var(--font-ibm-thai), var(--font-thai), ui-sans-serif, system-ui, sans-serif;
 }
 
 :root {
@@ -58,4 +59,20 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #3F3F46;
+}
+
+/* Thai typography & diacritic safety for /cortex HUD and Inspector */
+.cortex-root[data-lang="th"] {
+  font-family: var(--font-jetbrains), var(--font-ibm-thai), var(--font-thai), sans-serif;
+  line-height: 1.62;
+}
+
+.cortex-root[data-lang="th"] * {
+  letter-spacing: 0 !important;
+}
+
+.cortex-thai-copy {
+  font-family: var(--font-ibm-thai), var(--font-thai), sans-serif;
+  letter-spacing: 0 !important;
+  line-height: 1.68;
 }

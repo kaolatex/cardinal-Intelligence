@@ -88,9 +88,18 @@ export function SiteHeader() {
             </button>
           </div>
 
+          <a
+            href="https://github.com/kaolatex/cardinal-intelligence"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden border border-[#1F1F1F] bg-[#0A0A0A] px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-[#A1A1AA] transition-colors hover:border-white/60 hover:text-white lg:inline-flex"
+          >
+            GITHUB
+          </a>
+
           <div className="hidden items-center gap-2 border border-[#1F1F1F] bg-[#0A0A0A] px-3 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-[#D4D4D8] sm:flex">
             <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-            <span>PHASE 03</span>
+            <span>PHASE 03 · 85%</span>
           </div>
         </div>
       </div>

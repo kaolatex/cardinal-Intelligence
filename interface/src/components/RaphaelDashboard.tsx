@@ -275,6 +275,15 @@ export function RaphaelDashboard() {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[#71717A]">
+              <a
+                href="https://github.com/kaolatex/cardinal-intelligence"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="transition-colors hover:text-white"
+              >
+                GitHub
+              </a>
+              <span className="text-[#27272A]">·</span>
               <a href="#top" className="transition-colors hover:text-[#D4D4D8]">
                 {isTh ? "ข้อกำหนดการใช้งาน" : "Terms of Service"}
               </a>

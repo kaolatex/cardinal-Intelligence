@@ -58,9 +58,9 @@ const PHASES: PhaseItem[] = [
     status: "COMPLETED",
     progress: 100,
     summaryEn:
-      "Completed the Proposer ↔ Arbiter Dialectic Synthesis Loop (DSL-Solver), trained bilingual checkpoint dsl_phase2.pt, and shipped the 4,200+ tract 3D WebGL Neural Connectome on /cortex.",
+      "Completed the Proposer ↔ Arbiter Dialectic Synthesis Loop (DSL-Solver), trained bilingual checkpoint dsl_phase2.pt, and established the real-time 3D WebGL Neural Connectome on /cortex.",
     summaryTh:
-      "พัฒนาโมดูลคิดวิเคราะห์ DSL-Solver (Proposer ↔ Arbiter) พร้อมเทรนเช็กพอยต์ dsl_phase2.pt และกระดานโครงข่ายประสาท 3D WebGL บนหน้า /cortex เสร็จสมบูรณ์",
+      "พัฒนาโมดูลคิดวิเคราะห์ DSL-Solver (Proposer ↔ Arbiter) พร้อมเทรนเช็กพอยต์สองภาษา dsl_phase2.pt และวางรากฐานกระดานโครงข่ายประสาท 3D WebGL บนหน้า /cortex เสร็จสมบูรณ์",
     milestones: [
       {
         labelEn: "DSL-Solver: Proposer ↔ Arbiter Loop (E < 0.15 Gate)",
@@ -85,25 +85,30 @@ const PHASES: PhaseItem[] = [
     titleEn: "BROCA-BRIDGE 7B & Interface",
     titleTh: "BROCA-BRIDGE 7B และ Interface",
     status: "IN PROGRESS",
-    progress: 55,
+    progress: 85,
     summaryEn:
-      "Connecting the BROCA-BRIDGE 7B GGUF language cortex (via Ollama + FastAPI SSE streaming) with the Cardinal Intelligence web interface, /cortex telemetry, and /workspace dataset feeder.",
+      "Fine-tuned BROCA-BRIDGE 7B on 520 curated rows (broca_v1_dataset.jsonl) via Colab QLoRA into Q4_K_M GGUF (raphael-broca:latest), wired real-time 384-d PyTorch SSE telemetry in rc1/api_server.py, and shipped the Pitch-Black Neural Command Center on /cortex.",
     summaryTh:
-      "กำลังเชื่อมต่อสมองส่วนภาษา BROCA-BRIDGE 7B (ผ่าน Ollama + FastAPI SSE Streaming) เข้ากับหน้าเว็บ Cardinal Intelligence, กระดาน /cortex และระบบป้อน Dataset /workspace",
+      "Fine-tune โมเดลภาษา BROCA-BRIDGE 7B ด้วยชุดข้อมูล 520 แถว (broca_v1_dataset.jsonl) บน Colab เป็น GGUF Q4_K_M (raphael-broca:latest) เชื่อมต่อเวกเตอร์ 384 มิติจริงผ่าน FastAPI SSE เข้ากับกระดาน 3D /cortex และระบบป้อนข้อมูล /workspace",
     milestones: [
       {
-        labelEn: "FastAPI Server + Ollama BROCA-BRIDGE 7B SSE Streaming",
-        labelTh: "FastAPI Server เชื่อมต่อ Ollama BROCA-BRIDGE 7B แบบ SSE Streaming",
+        labelEn: "520-Row Dataset (broca_v1_dataset.jsonl) & Colab QLoRA/GGUF (raphael-broca:latest)",
+        labelTh: "ชุดข้อมูล 520 แถว (broca_v1_dataset.jsonl) และเทรน QLoRA/GGUF บน Colab (raphael-broca:latest)",
         done: true,
       },
       {
-        labelEn: "Cardinal Intelligence Web Interface & Dataset Feeder (/workspace)",
-        labelTh: "หน้าเว็บ Cardinal Intelligence และระบบป้อนข้อมูล /workspace",
+        labelEn: "FastAPI 384-d PyTorch Telemetry Bridge (rc1/api_server.py) + Ollama SSE Streaming",
+        labelTh: "FastAPI Bridge ส่งค่าเวกเตอร์ 384 มิติจริง (rc1/api_server.py) + สตรีม Ollama SSE",
         done: true,
       },
       {
-        labelEn: "Full Live BROCA-BRIDGE 7B Dialogue & Real-Time Cortex Sync",
-        labelTh: "เชื่อมต่อบทสนทนาสด BROCA-BRIDGE 7B กับหน้า 3D /cortex แบบเรียลไทม์",
+        labelEn: "Pitch-Black 3D Neural Telemetry Cortex (/cortex) & Dataset Feeder (/workspace)",
+        labelTh: "ศูนย์บัญชาการประสาท 3D พื้นดำสนิท (/cortex) และคลังคัดกรองข้อมูล (/workspace)",
+        done: true,
+      },
+      {
+        labelEn: "Cloud Tunneling Deployment & Multi-Turn Stress Benchmarking",
+        labelTh: "เชื่อมต่อใช้งานผ่าน Cloud Tunnel และทดสอบภาระต่อเนื่องหลายเทิร์น",
         done: false,
       },
     ],
@@ -180,6 +185,28 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "v0.6.0",
+    phase: "PHASE 03",
+    tag: "NEURAL COMMAND",
+    titleEn: "Pitch-Black Neural Command Center, GLSL Wavefront Spine & 4-Column Telemetry Deck",
+    titleTh: "ยกระดับ /cortex สู่ Pitch-Black Neural Command Center, คลื่นแสง GLSL Wavefront และแผง Telemetry 4 คอลัมน์",
+    detailsEn:
+      "Upgraded /cortex to a pure #000000 obsidian void featuring custom GLSL wavefront ribbons, a symmetrical vertical neural spine, phase-coded signal chromodynamics, Top-K 384-d swarm tethers, and a 4-column live telemetry deck.",
+    detailsTh:
+      "ปรับโฉม /cortex สู่พื้นหลังดำสนิท #000000 ขับเคลื่อนระลอกแสง GLSL Wavefront บนเส้นใยสมมาตรและแกนประสาทแนวดิ่ง แยกสีตามเฟสการคิดจริง พร้อมแผง Telemetry Deck 4 คอลัมน์และเมทริกซ์ 384 มิติสด",
+  },
+  {
+    version: "v0.5.0",
+    phase: "PHASE 03",
+    tag: "BROCA 520 · SSE",
+    titleEn: "520-Row BROCA QLoRA/GGUF Fine-Tune & Real 384-d PyTorch Telemetry Bridge",
+    titleTh: "เทรนโมเดลภาษาไทย 520 แถว (QLoRA/GGUF) และเชื่อมต่อเวกเตอร์ 384 มิติจริงผ่าน FastAPI SSE",
+    detailsEn:
+      "Fine-tuned OpenThaiGPT 1.5-7B on 520 curated rows (broca_v1_dataset.jsonl) via Google Colab QLoRA into Q4_K_M GGUF (raphael-broca:latest), streaming real 384-d PyTorch activations, Top-K dims, and per-pass DSL traces.",
+    detailsTh:
+      "Fine-tune โมเดล OpenThaiGPT 1.5-7B ด้วยชุดข้อมูล broca_v1_dataset.jsonl จำนวน 520 แถวบน Colab แปลงเป็น GGUF Q4_K_M (raphael-broca:latest) พร้อมส่งเวกเตอร์ 384 มิติและรอยทาง DSL จริงจาก PyTorch แบบ SSE",
+  },
+  {
     version: "v0.4.0",
     phase: "PHASE 03",
     tag: "CARDINAL · BROCA",
@@ -193,13 +220,13 @@ const CHANGELOG: ChangelogEntry[] = [
   {
     version: "v0.3.0",
     phase: "PHASE 02",
-    tag: "MASTER BLUEPRINT",
-    titleEn: "4,200+ Volumetric 3D Tracts, L6–L8 Blueprint Cortices & Raphael Core Console",
-    titleTh: "อัปสเกล 4,200+ เส้นใย 3 มิติ, คลัสเตอร์อนาคต L6–L8 และหน้าต่างจิตสำนึก Raphael Core",
+    tag: "SPATIAL CORTEX",
+    titleEn: "Volumetric 3D Neural Tracts, Multi-Layer Cortices & Interactive Core Inspector",
+    titleTh: "โครงข่ายเส้นใยประสาท 3 มิติ, โมดูลสมองหลายชั้น และระบบเจาะลึกแกนกลาง",
     detailsEn:
-      "Expanded /cortex to 3-tier volumetric tract density, added dormant holographic cortices (ALS/ToM/BROCA, SAS-Engine, Action Cortex), interactive Core Mind Console, and 5-Phase Roadmap.",
+      "Built the interactive 3D WebGL cognitive architecture view on /cortex with multi-module spatial inspection and 5-Phase Master Roadmap.",
     detailsTh:
-      "ขยายความหนาแน่นเส้นใย 3 ระดับบน /cortex เพิ่มคลัสเตอร์โฮโลแกรม L6–L8 (พร้อม BROCA-BRIDGE), ระบบคลิกแกนกลางดูความคิดสด และแผนแม่บท 5 เฟส",
+      "พัฒนาหน้าสำรวจสถาปัตยกรรมสมอง 3 มิติบน /cortex พร้อมระบบคลิกตรวจสอบแต่ละโมดูลและแผนแม่บท 5 เฟส",
   },
   {
     version: "v0.2.8",

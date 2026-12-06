@@ -1,6 +1,6 @@
 {
-  "name": "raphael-intelligence-interface",
-  "version": "0.2.0",
+  "name": "cardinal-intelligence-interface",
+  "version": "0.6.0",
   "private": true,
   "scripts": {
     "dev": "next dev",

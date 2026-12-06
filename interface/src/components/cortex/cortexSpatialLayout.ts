@@ -15,6 +15,7 @@ export interface SpatialNodeSpec {
   position: [number, number, number];
   cameraPos: [number, number, number];
   cameraTarget: [number, number, number];
+  labelOffset: [number, number];
   activePhases: PipelinePhase[];
   geometryKind: "core" | "torus" | "geodesic" | "dialectic" | "prism" | "dome";
   hitRadius: number;
@@ -27,10 +28,11 @@ export const SPATIAL_NODES: SpatialNodeSpec[] = [
     label: "RC-1 // CONVERGENCE CORE",
     subtitleEn: "384-D Convergent Cognitive Nucleus",
     subtitleTh: "แกนกลางจิตสำนึก 384 มิติ (จุดลู่เข้าความคิด)",
-    equation: "M_t, z_final -> E_k < Gate -> BROCA + AIC",
+    equation: "M_t, z_final → E_k < Gate → BROCA + AIC",
     position: [0, 0, 0],
     cameraPos: [0, 26, 98],
     cameraTarget: [0, 0, 0],
+    labelOffset: [0, -56],
     activePhases: ["PRG", "PIM", "DSL", "BROCA", "AIC"],
     geometryKind: "core",
     hitRadius: 16,
@@ -38,13 +40,14 @@ export const SPATIAL_NODES: SpatialNodeSpec[] = [
   {
     id: "prg",
     code: "L2 · PRG",
-    label: "PRG-ENGINE",
+    label: "PRG-Engine",
     subtitleEn: "Predictive Resonance & Surprise Gate",
     subtitleTh: "เกตวัดความสอดคล้องและค่า Surprise Entropy",
     equation: "s_t = 1 - clamp(cos(x_t, e_t), 0, 1)",
     position: [-108, 22, 34],
     cameraPos: [-108, 42, 118],
     cameraTarget: [-108, 22, 34],
+    labelOffset: [-76, -42],
     activePhases: ["PRG"],
     geometryKind: "torus",
     hitRadius: 14,
@@ -52,13 +55,14 @@ export const SPATIAL_NODES: SpatialNodeSpec[] = [
   {
     id: "pim",
     code: "L3 · PIM",
-    label: "PIM-CORE",
+    label: "PIM-Core",
     subtitleEn: "Dynamic EMA Hypersphere Intent Lock",
-    subtitleTh: "ทรงกลมล็อกเจตนาหลักด้วย Dynamic EMA",
-    equation: "M_t = Norm((1 - alpha_t)*M_(t-1) + alpha_t*x_t)",
+    subtitleTh: "ทรงกลมล็อกเจตนาหลัก 384 มิติด้วย Dynamic EMA",
+    equation: "M_t = Norm((1 - α_t)·M_(t-1) + α_t·x_t)",
     position: [-72, -30, -38],
     cameraPos: [-72, -8, 48],
     cameraTarget: [-72, -30, -38],
+    labelOffset: [-72, 42],
     activePhases: ["PIM"],
     geometryKind: "geodesic",
     hitRadius: 14,
@@ -66,13 +70,14 @@ export const SPATIAL_NODES: SpatialNodeSpec[] = [
   {
     id: "dsl",
     code: "L4 · DSL",
-    label: "DSL-SOLVER",
-    subtitleEn: "Proposer <-> Arbiter Dialectic Synthesis",
-    subtitleTh: "วงรอบวิภาษวิธีกลั่นกรองความคิด (Proposer <-> Arbiter)",
+    label: "DSL-Solver",
+    subtitleEn: "Proposer ↔ Arbiter Dialectic Synthesis",
+    subtitleTh: "วงรอบวิภาษวิธีกลั่นกรองความคิด (Proposer ↔ Arbiter)",
     equation: "(E_k, c_k) = Arbiter(Proposer(x_t, M_t, z_(k-1)))",
     position: [0, 56, -24],
     cameraPos: [0, 74, 62],
     cameraTarget: [0, 56, -24],
+    labelOffset: [0, -48],
     activePhases: ["DSL"],
     geometryKind: "dialectic",
     hitRadius: 15,
@@ -81,12 +86,13 @@ export const SPATIAL_NODES: SpatialNodeSpec[] = [
     id: "broca",
     code: "L6 · BROCA",
     label: "BROCA-BRIDGE 7B",
-    subtitleEn: "Qwen2.5-7B Verbal Cortex (Q4_K_M)",
-    subtitleTh: "สมองส่วนภาษา 7B แปลงความคิดเป็นถ้อยคำ",
-    equation: "u_text = Broca7B(z_final, RC1_telemetry)",
+    subtitleEn: "Live Ollama Verbal Cortex (GGUF Q4_K_M)",
+    subtitleTh: "สมองส่วนภาษาผ่าน Ollama สด (GGUF Q4_K_M)",
+    equation: "u_text = Broca7B(z_final, RC1_context)",
     position: [106, 20, 36],
     cameraPos: [106, 40, 120],
     cameraTarget: [106, 20, 36],
+    labelOffset: [76, -42],
     activePhases: ["BROCA"],
     geometryKind: "prism",
     hitRadius: 14,
@@ -94,13 +100,14 @@ export const SPATIAL_NODES: SpatialNodeSpec[] = [
   {
     id: "aic",
     code: "L5 · AIC",
-    label: "AIC-DAEMON",
+    label: "AIC-Daemon",
     subtitleEn: "Autonomous Next-Turn Expectation Dome",
-    subtitleTh: "โดมคาดการณ์เวกเตอร์รอบถัดไปอัตโนมัติ",
+    subtitleTh: "โดมสังเคราะห์เวกเตอร์ความคาดหวังรอบถัดไป",
     equation: "e_(t+1) = Normalize(AICDaemon(M_t, z_final))",
     position: [76, -32, -36],
     cameraPos: [76, -10, 52],
     cameraTarget: [76, -32, -36],
+    labelOffset: [72, 42],
     activePhases: ["AIC", "DONE"],
     geometryKind: "dome",
     hitRadius: 14,
@@ -109,32 +116,46 @@ export const SPATIAL_NODES: SpatialNodeSpec[] = [
 
 export interface SpatialStreamSpec {
   id: DataStreamId;
-  label: string;
-  points: [
-    [number, number, number],
-    [number, number, number],
-    [number, number, number],
-    [number, number, number]
-  ];
+  code: string;
+  fromNode: SpatialNodeId;
+  toNode: SpatialNodeId;
+  fromLabel: string;
+  toLabel: string;
+  titleEn: string;
+  titleTh: string;
+  descEn: string;
+  descTh: string;
+  equation: string;
+  tensorShape: string;
+  bidirectional: boolean;
+  strandCount: number;
+  wingSpread: number;
+  controlPoints: [number, number, number][];
   activePhases: PipelinePhase[];
 }
 
+/**
+ * Symmetrical Second Brain Neural Pathways (6 Functional Real RC-1 Buses)
+ * Centered symmetrically around the Vertical Neural Spine (DSL <-> CORE).
+ */
 export const SPATIAL_STREAMS: SpatialStreamSpec[] = [
   {
-    id: "stream-input-prg",
-    label: "384-D INPUT -> PRG",
-    points: [
-      [-178, 36, 52],
-      [-148, 32, 46],
-      [-126, 26, 40],
-      [-108, 22, 34],
-    ],
-    activePhases: ["PRG"],
-  },
-  {
-    id: "stream-prg-pim",
-    label: "PRG -> PIM MANIFOLD",
-    points: [
+    id: "bus-prg-pim",
+    code: "BUS 01",
+    fromNode: "prg",
+    toNode: "pim",
+    fromLabel: "PRG-Engine",
+    toLabel: "PIM-Core",
+    titleEn: "PRG-Engine → PIM-Core",
+    titleTh: "PRG-Engine → PIM-Core",
+    descEn: "384-d Input Embedding & Surprise Entropy Signal",
+    descTh: "ส่งเวกเตอร์อินพุต 384 มิติ และสัญญาณ Surprise Entropy",
+    equation: "s_t = 1 - clamp(cos(x_t, e_t), 0, 1)",
+    tensorShape: "[384] float32 + s_t",
+    bidirectional: false,
+    strandCount: 2400,
+    wingSpread: 44,
+    controlPoints: [
       [-108, 22, 34],
       [-104, -6, 12],
       [-90, -24, -18],
@@ -143,9 +164,22 @@ export const SPATIAL_STREAMS: SpatialStreamSpec[] = [
     activePhases: ["PRG", "PIM"],
   },
   {
-    id: "stream-pim-dsl",
-    label: "PIM -> DSL SYNTHESIS",
-    points: [
+    id: "bus-pim-dsl",
+    code: "BUS 02",
+    fromNode: "pim",
+    toNode: "dsl",
+    fromLabel: "PIM-Core",
+    toLabel: "DSL-Solver",
+    titleEn: "PIM-Core → DSL-Solver",
+    titleTh: "PIM-Core → DSL-Solver",
+    descEn: "Locked Intent Manifold State & Dynamic EMA α_t",
+    descTh: "ส่งสถานะเวกเตอร์เจตนาหลักที่ล็อกไว้และค่า Dynamic EMA α_t",
+    equation: "M_t = Norm((1 - α_t)·M_(t-1) + α_t·x_t)",
+    tensorShape: "[384] unit hypersphere",
+    bidirectional: false,
+    strandCount: 2200,
+    wingSpread: 32,
+    controlPoints: [
       [-72, -30, -38],
       [-36, -14, -18],
       [-12, 26, -12],
@@ -154,9 +188,22 @@ export const SPATIAL_STREAMS: SpatialStreamSpec[] = [
     activePhases: ["PIM", "DSL"],
   },
   {
-    id: "stream-proposer-arbiter",
-    label: "DSL <-> CORE GATE",
-    points: [
+    id: "bus-dsl-core",
+    code: "BUS 03",
+    fromNode: "dsl",
+    toNode: "core",
+    fromLabel: "DSL-Solver",
+    toLabel: "Convergence Core",
+    titleEn: "DSL-Solver ↔ Convergence Core",
+    titleTh: "DSL-Solver ↔ Convergence Core",
+    descEn: "Proposer ↔ Arbiter Iterative Vectors (Max 8 Loops)",
+    descTh: "วงรอบวิภาษวิธี Proposer ↔ Arbiter แลกเปลี่ยนเวกเตอร์และคำวิจารณ์ (สูงสุด 8 รอบ)",
+    equation: "(E_k, c_k) = Arbiter(Proposer(x_t, M_t, z_(k-1)))",
+    tensorShape: "[384] z_k ↔ [384] c_k",
+    bidirectional: true,
+    strandCount: 2200,
+    wingSpread: 22,
+    controlPoints: [
       [0, 56, -24],
       [18, 32, -8],
       [-16, 16, 8],
@@ -165,9 +212,22 @@ export const SPATIAL_STREAMS: SpatialStreamSpec[] = [
     activePhases: ["DSL"],
   },
   {
-    id: "stream-dsl-broca",
-    label: "CORE -> BROCA-7B",
-    points: [
+    id: "bus-core-broca",
+    code: "BUS 04",
+    fromNode: "core",
+    toNode: "broca",
+    fromLabel: "Convergence Core",
+    toLabel: "BROCA-BRIDGE 7B",
+    titleEn: "Convergence Core → BROCA-BRIDGE 7B",
+    titleTh: "Convergence Core → BROCA-BRIDGE 7B",
+    descEn: "Converged Intent Vector & Prompt Context",
+    descTh: "ส่งเวกเตอร์ความคิดที่ลู่เข้าแล้วพร้อมบริบทคำสั่งสู่สมองส่วนภาษา 7B",
+    equation: "u_text = Broca7B(z_final, prompt)",
+    tensorShape: "[384] z_final → SSE UTF-8",
+    bidirectional: false,
+    strandCount: 2600,
+    wingSpread: 42,
+    controlPoints: [
       [0, 0, 0],
       [36, 12, 14],
       [72, 18, 28],
@@ -176,20 +236,46 @@ export const SPATIAL_STREAMS: SpatialStreamSpec[] = [
     activePhases: ["BROCA"],
   },
   {
-    id: "stream-dsl-aic",
-    label: "CORE -> AIC-DAEMON",
-    points: [
-      [0, 0, 0],
-      [26, -12, -12],
-      [52, -24, -26],
+    id: "bus-broca-aic",
+    code: "BUS 05",
+    fromNode: "broca",
+    toNode: "aic",
+    fromLabel: "BROCA-BRIDGE 7B",
+    toLabel: "AIC-Daemon",
+    titleEn: "BROCA-BRIDGE 7B → AIC-Daemon",
+    titleTh: "BROCA-BRIDGE 7B → AIC-Daemon",
+    descEn: "Generated Verbal Output & Semantic Embedding",
+    descTh: "ส่งข้อความคำตอบที่สร้างเสร็จแล้วและเวกเตอร์ความหมายเข้าสู่ AIC-Daemon",
+    equation: "v_out = Normalize(MiniLM_L12(u_text))",
+    tensorShape: "[384] output embedding",
+    bidirectional: false,
+    strandCount: 2300,
+    wingSpread: 44,
+    controlPoints: [
+      [106, 20, 36],
+      [98, -6, 12],
+      [88, -24, -14],
       [76, -32, -36],
     ],
-    activePhases: ["AIC", "DONE"],
+    activePhases: ["BROCA", "AIC"],
   },
   {
-    id: "stream-aic-prg",
-    label: "AIC EXPECTATION -> PRG",
-    points: [
+    id: "bus-aic-prg",
+    code: "BUS 06",
+    fromNode: "aic",
+    toNode: "prg",
+    fromLabel: "AIC-Daemon",
+    toLabel: "PRG-Engine",
+    titleEn: "AIC-Daemon → PRG-Engine",
+    titleTh: "AIC-Daemon → PRG-Engine",
+    descEn: "Synthesized Expectation Vector Feedback Loop",
+    descTh: "วงรอบป้อนกลับเวกเตอร์ความคาดหวัง e_(t+1) เพื่อเตรียมเปรียบเทียบรอบถัดไป",
+    equation: "e_(t+1) = Normalize(AICDaemon(M_t, z_final))",
+    tensorShape: "[384] expectation feedback",
+    bidirectional: false,
+    strandCount: 2300,
+    wingSpread: 38,
+    controlPoints: [
       [76, -32, -36],
       [18, -68, -48],
       [-56, -58, -10],

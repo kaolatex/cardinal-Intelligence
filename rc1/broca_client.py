@@ -21,7 +21,8 @@ load_dotenv(_PROJECT_ROOT / ".env", override=False)
 
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
 DEFAULT_OLLAMA_MODEL = "raphael-broca"
-DEFAULT_OLLAMA_TIMEOUT = 120.0
+DEFAULT_OLLAMA_TIMEOUT = 300.0
+DEFAULT_OLLAMA_KEEP_ALIVE = "-1"
 
 
 class BrocaError(Exception):
@@ -210,10 +211,13 @@ class BrocaBridgeClient:
         model: Optional[str] = None,
         options: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
+        raw_keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", DEFAULT_OLLAMA_KEEP_ALIVE).strip()
+        keep_alive_val: Any = int(raw_keep_alive) if raw_keep_alive.lstrip("-").isdigit() else raw_keep_alive
         payload: Dict[str, Any] = {
             "model": (model or self.model).strip(),
             "messages": messages,
             "stream": stream,
+            "keep_alive": keep_alive_val,
         }
         if options:
             cleaned = {k: v for k, v in options.items() if v is not None}
